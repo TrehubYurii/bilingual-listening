@@ -1,0 +1,67 @@
+# Changelog / Історія змін
+
+## 3.8.48
+- Built-in user guide is bilingual: English on the left, Ukrainian on the right. / Вбудована інструкція двомовна: ліворуч англійська, праворуч українська.
+
+## 3.8.47
+- User guide built into the settings page (link "User guide"). / Інструкцію вбудовано в сторінку налаштувань.
+
+## 3.8.46
+- Extension description on chrome://extensions: English first, then the translation. / Опис розширення: спершу англійською, потім переклад.
+
+## 3.8.45
+- MP3 and SRT are saved together into one folder chosen once; existing files checked in that folder, one overwrite question. / MP3 і SRT зберігаються в одну папку, вибрану один раз; одне питання про перезапис.
+
+## 3.8.44
+- MP3 and SRT saved under the same name, with an overwrite prompt. / MP3 і SRT з однаковою назвою, із запитом про перезапис.
+
+## 3.8.43
+- Each YouTube tab keeps its own settings; panel state is no longer shared across tabs. / Кожна вкладка має власні налаштування.
+
+## 3.8.42
+- "Auto" removed from the localization list; "Auto" only in the language list and quick list. / «Авто» лише в першому списку й біля фільтра.
+
+## 3.8.41
+- "Auto" highlighted in green. / «Авто» виділено зеленим.
+
+## 3.8.40
+- "Auto" option added to the localization list (reverted in 3.8.42). / Пункт «Авто» в списку локалізацій (скасовано в 3.8.42).
+
+## 3.8.39
+- Language code shown at the end of every profile item. / Код мови в кінці кожного пункту.
+
+## 3.8.38
+- Built-in CLDR table of 312 language names; no item is shown as a bare code. / Вбудована таблиця назв 312 мов із CLDR.
+
+## 3.8.37
+- Full localization names instead of codes. / Повні назви локалізацій замість кодів.
+
+## 3.8.36
+- Description translated into 47 more rare languages. / Опис перекладено ще 47 рідкісними мовами.
+
+## 3.8.35
+- Description translated into Akan. / Опис перекладено мовою акан.
+
+## 3.8.34
+- Two-level profile selector: language, then its localizations. / Дворівневий вибір профілю: мова, потім локалізація.
+
+## 3.8.33
+- Extension description localized for 180 languages. / Опис перекладено для 180 мов.
+
+## 3.8.32
+- Albanian language names. / Назви мов албанською.
+
+## 3.8.31
+- Rare-language interface translations. / Переклади інтерфейсу рідкісними мовами.
+
+## 3.8.30
+- Interface translations reviewed and fixed. / Перевірено й виправлено переклади інтерфейсу.
+
+## 3.8.29
+- Only the in-browser MP3 recorder is kept; the native MP3 module is no longer needed. / Лишився тільки запис MP3 у браузері.
+
+## 3.8.28
+- Spaces around "+" and "*" kept in subtitles. / Пробіли навколо «+» і «*» у субтитрах.
+
+## 3.8.27
+- Fixed Ukrainian subtitles running one entry ahead of English in the SRT. / Виправлено зсув українських субтитрів у SRT.
