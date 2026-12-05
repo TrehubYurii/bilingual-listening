@@ -1702,8 +1702,10 @@
     let status;
     try { status = helper.getPlayerResponse?.()?.playabilityStatus?.status; } catch {}
     if (status && status !== 'OK') return true;
-    const error = helper.querySelector('.ytp-error');
-    return Boolean(error && error.style.display !== 'none' && !error.hidden);
+    const error = helper.querySelector('.ytp-error, .ytp-error-content, .ytp-error-content-wrap');
+    if (error && error.style.display !== 'none' && !error.hidden && error.getClientRects().length) return true;
+    return helper.classList.contains('ytp-embed-error') || helper.classList.contains('unstarted-mode') &&
+      Boolean(helper.ownerDocument.querySelector('.ytp-error-content-wrap-reason'));
   }
 
   function kickHelper(running) {
@@ -2030,7 +2032,11 @@
           running.nextKick = now + 3000;
           running.idleSince ??= now;
         }
-        if (now - running.idleSince >= 6000) {
+        if (running.mode === 'embed' && now - running.idleSince >= 8000) {
+          // An embedded player that loads nothing even after being started is usually
+          // refused by YouTube in a way the page does not expose; use the watch page.
+          nextSource(running);
+        } else if (now - running.idleSince >= 6000) {
           running.deadline = now + sourceTimeout;
           // Some browsers start the hidden player only from a press inside it, so show it
           // under the panel for the user to start; it is hidden again once it plays.
