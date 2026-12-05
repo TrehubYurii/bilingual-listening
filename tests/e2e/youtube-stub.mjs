@@ -1,0 +1,60 @@
+// A minimal stand-in for a YouTube watch page: a player element with the methods the
+// extension calls, a short audio file and two subtitle tracks. No real YouTube traffic.
+export const VIDEO_ID = 'abcdefghijk';
+export const WATCH_URL = `https://www.youtube.com/watch?v=${VIDEO_ID}`;
+
+const html = `<!doctype html><html><head><meta charset="utf-8"><title>Stub video - YouTube</title></head><body>
+<div id="movie_player"><video class="html5-main-video" src="/media.wav" loop></video></div><div id="below"></div>
+<script nonce="stub">
+const player = document.getElementById('movie_player');
+const tracks = [{id: 'en.4', name: 'English (original)', isOriginal: true}, {id: 'uk.3', name: 'Ukrainian'}];
+let current = tracks[0];
+Object.assign(player, {
+  getAvailableAudioTracks: () => tracks, getAudioTrack: () => current, setAudioTrack: track => { current = track; },
+  getVideoData: () => ({video_id: '${VIDEO_ID}', title: 'Stub video', author: 'Stub channel'}),
+  getPlayerResponse: () => ({videoDetails: {videoId: '${VIDEO_ID}'}, captions: {playerCaptionsTracklistRenderer: {captionTracks: [
+    {baseUrl: '/api/timedtext?v=${VIDEO_ID}&lang=en', languageCode: 'en'},
+    {baseUrl: '/api/timedtext?v=${VIDEO_ID}&lang=uk', languageCode: 'uk'}]}}}),
+  isMuted: () => false, getVolume: () => 100, setVolume() {}, getOption: () => null, setOption() {}
+});
+</script></body></html>`;
+
+// YouTube serves its pages with a strict CSP and Trusted Types; the stub does too.
+const csp = "script-src 'nonce-stub' 'strict-dynamic' 'unsafe-eval'; require-trusted-types-for 'script'; object-src 'none'; base-uri 'self'";
+
+export function wav(seconds = 20, rate = 44100) {
+  const samples = seconds * rate;
+  const data = Buffer.alloc(44 + samples * 4);
+  data.write('RIFF', 0); data.writeUInt32LE(36 + samples * 4, 4); data.write('WAVEfmt ', 8);
+  data.writeUInt32LE(16, 16); data.writeUInt16LE(1, 20); data.writeUInt16LE(2, 22);
+  data.writeUInt32LE(rate, 24); data.writeUInt32LE(rate * 4, 28); data.writeUInt16LE(4, 32); data.writeUInt16LE(16, 34);
+  data.write('data', 36); data.writeUInt32LE(samples * 4, 40);
+  for (let i = 0; i < samples; i++) {
+    const value = Math.round(Math.sin(2 * Math.PI * 440 * i / rate) * 8000);
+    data.writeInt16LE(value, 44 + i * 4);
+    data.writeInt16LE(value, 46 + i * 4);
+  }
+  return data;
+}
+
+export function respond(url) {
+  const { pathname, searchParams } = new URL(url);
+  if (pathname === '/watch') return { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': csp }, body: html };
+  if (pathname === '/media.wav') return { status: 200, headers: { 'content-type': 'audio/wav' }, body: wav() };
+  if (pathname === '/api/timedtext') {
+    const uk = searchParams.get('lang') === 'uk' || searchParams.get('tlang') === 'uk';
+    const events = [0, 1, 2].map(i => ({ tStartMs: i * 5000, dDurationMs: 5000,
+      segs: [{ utf8: uk ? ['Доброго ранку.', 'Як справи?', 'Усе добре.'][i] : ['Good morning.', 'How are you?', 'All is well.'][i] }] }));
+    return { status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ events }) };
+  }
+  return { status: 404, headers: { 'content-type': 'text/plain' }, body: 'not found' };
+}
+
+// Makes the panel's closed shadow root reachable and replaces the folder picker with
+// the page's private file system, so saving can be checked without a dialog.
+export const testHooks = `
+  const attach = Element.prototype.attachShadow;
+  Element.prototype.attachShadow = function (init) { return attach.call(this, {...init, mode: 'open'}); };
+  window.__folderPicks = 0;
+  window.showDirectoryPicker = async () => { window.__folderPicks++; return navigator.storage.getDirectory(); };
+`;
