@@ -4,7 +4,7 @@
 //   dist/firefox/                                 unpacked Firefox build (about:debugging)
 //   dist/bilingual-listening-<v>-chrome.zip       Chrome build for manual install (keeps the extension ID)
 //   dist/bilingual-listening-<v>-chrome-web-store.zip  upload to the Chrome Web Store (no "key")
-//   dist/bilingual-listening-<v>-firefox.zip      upload to addons.mozilla.org
+//   dist/bilingual-listening-<v>-firefox.zip      upload to addons.mozilla.org (desktop and Android)
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,7 +32,9 @@ export function firefoxManifest(manifest) {
       id: GECKO_ID,
       strict_min_version: FIREFOX_MIN,
       data_collection_permissions: { required: ['none'] }
-    }
+    },
+    // Firefox for Android: the same build, from the same minimum version.
+    gecko_android: { strict_min_version: FIREFOX_MIN }
   };
   return out;
 }

@@ -7,6 +7,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
   <img src="https://img.shields.io/badge/Chrome-116%2B-4285F4" alt="Chrome 116+">
   <img src="https://img.shields.io/badge/Firefox-149%2B-FF7139" alt="Firefox 149+">
+  <img src="https://img.shields.io/badge/Android-Firefox%20149%2B-3DDC84" alt="Android: Firefox 149+">
 </p>
 
 <p align="center"><i>English below · <a href="#українська">Українська нижче</a></i></p>
@@ -47,6 +48,9 @@ card and reload YouTube. Settings are kept because the extension ID stays the sa
 Until the add-on is published on addons.mozilla.org, open `about:debugging#/runtime/this-firefox`,
 click **Load Temporary Add-on** and select `bilingual-listening-X-firefox.zip`. A temporary
 add-on is removed when Firefox closes. In Firefox, MP3 and SRT files go to the Downloads folder.
+
+**Android:** use Firefox for Android 149+ on `m.youtube.com` (Chrome for Android has no extensions).
+See [docs/android.md](docs/android.md).
 
 ## User guide
 
@@ -116,6 +120,9 @@ YouTube одночасно: одну в лівому навушнику, дру�
 Поки додаток не опубліковано на addons.mozilla.org, відкрийте `about:debugging#/runtime/this-firefox`,
 натисніть **Тимчасово завантажити додаток** і виберіть `bilingual-listening-X-firefox.zip`.
 Тимчасовий додаток зникає після закриття Firefox. У Firefox файли MP3 і SRT зберігаються в «Завантаження».
+
+**Android:** Firefox для Android 149+ на `m.youtube.com` (Chrome для Android розширень не підтримує).
+Див. [docs/android.md](docs/android.md).
 
 ### Інструкція
 

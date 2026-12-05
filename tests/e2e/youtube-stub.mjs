@@ -2,9 +2,19 @@
 // extension calls, a short audio file and two subtitle tracks. No real YouTube traffic.
 export const VIDEO_ID = 'abcdefghijk';
 export const WATCH_URL = `https://www.youtube.com/watch?v=${VIDEO_ID}`;
+export const MOBILE_WATCH_URL = `https://m.youtube.com/watch?v=${VIDEO_ID}`;
+// The mobile site without the list under the player, as while it is still loading.
+export const MOBILE_BARE_URL = `https://m.youtube.com/watch?v=${VIDEO_ID}&bare=1`;
 
-const html = `<!doctype html><html><head><meta charset="utf-8"><title>Stub video - YouTube</title></head><body>
-<div id="movie_player"><video class="html5-main-video" src="/media.wav" loop></video></div><div id="below"></div>
+const desktopBody = `<div id="movie_player"><video class="html5-main-video" src="/media.wav" loop></video></div><div id="below"></div>`;
+// m.youtube.com: the player sits in #player-container-id, the rest of the page in ytm-* elements.
+const mobileBody = bare => `<ytm-app><ytm-watch><div id="player-container-id" class="player-container">
+<div id="movie_player" class="html5-video-player"><video class="html5-main-video" src="/media.wav" loop style="width:100%"></video></div></div>
+${bare ? '' : '<ytm-single-column-watch-next-results-renderer><div class="slim-video-information">Stub video</div></ytm-single-column-watch-next-results-renderer>'}
+</ytm-watch></ytm-app>`;
+
+const html = body => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Stub video - YouTube</title></head><body>
+${body}
 <script nonce="stub">
 const player = document.getElementById('movie_player');
 const tracks = [{id: 'en.4', name: 'English (original)', isOriginal: true}, {id: 'uk.3', name: 'Ukrainian'}];
@@ -40,9 +50,10 @@ export function wav(seconds = 20, rate = 44100) {
 }
 
 export function respond(url) {
-  const { pathname, searchParams } = new URL(url);
+  const { hostname, pathname, searchParams } = new URL(url);
+  const page = hostname === 'm.youtube.com' ? mobileBody(searchParams.has('bare')) : desktopBody;
   // The extension plays the second track in a hidden embedded player of the same video.
-  if (pathname === '/watch' || pathname === `/embed/${VIDEO_ID}`) return { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': csp }, body: html };
+  if (pathname === '/watch' || pathname === `/embed/${VIDEO_ID}`) return { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': csp }, body: html(page) };
   if (pathname === '/media.wav') return { status: 200, headers: { 'content-type': 'audio/wav' }, body: wav() };
   if (pathname === '/api/timedtext') {
     const uk = searchParams.get('lang') === 'uk' || searchParams.get('tlang') === 'uk';

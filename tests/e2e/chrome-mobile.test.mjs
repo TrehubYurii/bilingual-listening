@@ -1,0 +1,104 @@
+// The mobile site (m.youtube.com) on a phone-sized touch screen, as in Firefox for Android.
+// Chromium emulates the phone here; tests/e2e/firefox.test.mjs covers the same page in Gecko.
+import { after, afterEach, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { extensionUrl, launch } from './chromium.mjs';
+import { MOBILE_BARE_URL, MOBILE_WATCH_URL } from './youtube-stub.mjs';
+
+const phone = {
+  viewport: { width: 393, height: 851 },
+  isMobile: true,
+  hasTouch: true,
+  userAgent: 'Mozilla/5.0 (Android 14; Mobile; rv:149.0) Gecko/149.0 Firefox/149.0'
+};
+let browser;
+before(async () => { browser = await launch(phone); });
+after(() => browser?.close());
+afterEach(() => browser.clearStorage());
+
+async function watch(url = MOBILE_WATCH_URL) {
+  const page = await browser.page();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(url);
+  await page.locator('[data-bl-panel]').waitFor({ state: 'attached', timeout: 15000 });
+  return { page, errors };
+}
+
+const overflow = page => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+test('on m.youtube.com the panel sits right under the player', async () => {
+  const { page, errors } = await watch();
+  const parent = await page.evaluate(() => document.querySelector('[data-bl-panel]').parentElement.tagName.toLowerCase());
+  assert.equal(parent, 'ytm-single-column-watch-next-results-renderer');
+  const [player, panel] = await Promise.all(['#player-container-id', '[data-bl-panel]'].map(s => page.locator(s).boundingBox()));
+  assert.ok(panel.y >= player.y + player.height - 1, 'below the player');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test('while the list under the player is missing, the panel gets its own place after the player', async () => {
+  const { page } = await watch(MOBILE_BARE_URL);
+  assert.equal(await page.evaluate(() => {
+    const host = document.querySelector('[data-bl-panel]');
+    return host.parentElement.id === 'bl-mobile-mount' && host.parentElement.previousElementSibling.id === 'player-container-id';
+  }), true);
+  await page.close();
+});
+
+test('the expanded panel fits the phone screen and has finger-sized controls', async () => {
+  await browser.storage({ panelEnabled: true, autoStereo: false });
+  const { page } = await watch();
+  await page.locator('[data-bl-panel] .brand:enabled').waitFor();
+  assert.ok(await overflow(page) <= 0, 'no sideways scrolling');
+  const small = await page.evaluate(() => {
+    const root = document.querySelector('[data-bl-panel]').shadowRoot;
+    const width = document.documentElement.clientWidth;
+    return [...root.querySelectorAll('button:not([hidden]), select')]
+      .map(element => [element.textContent.trim().slice(0, 20) || element.className, element.getBoundingClientRect()])
+      .filter(([, box]) => box.width > 0)
+      .filter(([, box]) => box.height < 40 || box.right > width + 1)
+      .map(([name, box]) => `${name} ${Math.round(box.width)}x${Math.round(box.height)} at ${Math.round(box.x)}`);
+  });
+  assert.deepEqual(small, [], 'every control is at least 40 px high and on screen');
+  await page.close();
+});
+
+test('stereo and MP3 + SRT saving work by touch on the mobile site', async () => {
+  await browser.storage({ panelEnabled: true, autoStereo: false });
+  const { page, errors } = await watch();
+  await page.evaluate(() => document.querySelector('video').play());
+  const panel = '[data-bl-panel] ';
+  await page.locator(panel + 'button', { hasText: 'Enable stereo' }).tap();
+  await page.waitForFunction(() => document.querySelector('iframe[src*="/embed/"]')?.contentDocument
+    ?.querySelector('#movie_player')?.getAudioTrack?.()?.id === 'uk.3');
+  assert.match(await page.locator('iframe[src*="/embed/"]').getAttribute('src'), /^https:\/\/m\.youtube\.com\/embed\//, 'the hidden player is on the same site');
+
+  const button = page.locator(panel + '#bl-export-mp3');
+  await button.tap();
+  await page.waitForTimeout(2500);
+  await button.tap();
+  await page.waitForFunction(async () => {
+    const names = [];
+    for await (const [name] of (await navigator.storage.getDirectory()).entries()) names.push(name);
+    return names.some(name => name.endsWith('.mp3')) && names.some(name => name.endsWith('.srt'));
+  }, null, { timeout: 15000, polling: 250 });
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test('the settings page fits a phone screen', async () => {
+  const page = await browser.page();
+  await page.goto(extensionUrl('options/options.html'));
+  await page.locator('#languageProfile:enabled').waitFor();
+  assert.ok(await overflow(page) <= 0, 'settings: no sideways scrolling');
+  const [first, second] = await Promise.all([0, 1].map(i => page.locator('main section').nth(i).boundingBox()));
+  assert.ok(second.y >= first.y + first.height - 1, 'the two language lists are stacked');
+  await page.locator('#help').tap();
+  await page.waitForURL(/help\.html$/);
+  assert.ok(await overflow(page) <= 0, 'guide: no sideways scrolling');
+  const section = page.locator('section.pair').first();
+  const [en, uk] = await Promise.all(['[lang=en]', '[lang=uk]'].map(s => section.locator(s).boundingBox()));
+  assert.ok(uk.y >= en.y + en.height - 1, 'the guide shows one language under the other');
+  await page.close();
+});

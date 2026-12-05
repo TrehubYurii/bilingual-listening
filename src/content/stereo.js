@@ -299,6 +299,15 @@
       .master-volume .adjustment-prefix span::before{content:"";position:absolute;inset:4px 11px 4px 1px;background:currentColor;clip-path:polygon(0 30%,35% 30%,100% 0,100% 100%,35% 70%,0 70%)}
       .master-volume .adjustment-prefix span::after{content:"";position:absolute;inset:3px 2px 3px 11px;border-right:5px double currentColor;border-radius:50%}
       @media(prefers-color-scheme:dark){.playback .adjustment-prefix span{color:#72c4ff}}
+      /* Touch screens (Firefox for Android): finger-sized controls. */
+      @media(pointer:coarse){
+        section :is(select,button){min-height:44px}
+        .pick button,.volume button{min-height:40px;min-width:40px;font-size:16px}
+        .volume{grid-template-columns:44px 40px minmax(0,1fr) 40px 5ch}
+        .volume input{height:32px}
+        .controls{gap:8px}
+        .controls>button{flex:1 1 calc(50% - 8px)}
+      }
       @container(max-width:620px){
         .language-pair,.playback{grid-template-columns:minmax(0,1fr)}
         .playback>:last-child{grid-column:1}
@@ -1955,6 +1964,25 @@
     }
   }
 
+  // Desktop site: the column under the player. Mobile site (m.youtube.com): the list
+  // under the player, or a box placed right after the player when that list is missing.
+  function panelMount() {
+    const desktop = document.querySelector('ytd-watch-flexy #below') ?? document.querySelector('#below');
+    if (desktop) return desktop;
+    const mobile = document.querySelector('ytm-single-column-watch-next-results-renderer') ??
+      document.querySelector('.watch-below-the-player');
+    if (mobile) return mobile;
+    const player = document.querySelector('#player-container-id') ?? document.querySelector('#movie_player')?.closest('.player-container');
+    if (!player?.parentElement) return null;
+    let box = document.getElementById('bl-mobile-mount');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'bl-mobile-mount';
+    }
+    if (box.previousElementSibling !== player) player.after(box);
+    return box;
+  }
+
   function update() {
     const id = location.pathname === '/watch' ? new URLSearchParams(location.search).get('v') : null;
     if (page?.id !== id) {
@@ -1967,7 +1995,7 @@
       page = id ? { id, panel: makePanel() } : undefined;
     }
     if (!page) return;
-    const mount = document.querySelector('ytd-watch-flexy #below') ?? document.querySelector('#below');
+    const mount = panelMount();
     if (mount && page.panel.host.parentElement !== mount) {
       mount.prepend(page.panel.host);
       document.dispatchEvent(new Event('bl-panel-mounted'));
@@ -2066,7 +2094,8 @@
     if (panel.enabled && indices.length) applyPriorities(panel, indices);
   });
   document.dispatchEvent(new Event('bl-request-settings'));
-  document.addEventListener('yt-navigate-start', () => {
+  // yt-navigate-start on the desktop site, state-navigatestart on m.youtube.com.
+  for (const type of ['yt-navigate-start', 'state-navigatestart']) document.addEventListener(type, () => {
     if (session && page) {
       page.resumeStartup = session.startupHold;
       page.stereoAttempted = false;

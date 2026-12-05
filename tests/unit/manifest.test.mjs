@@ -37,7 +37,9 @@ test('icons are PNG files of the declared size', () => {
 test('asks only for the permissions it uses', () => {
   assert.deepEqual(manifest.permissions, ['storage']);
   assert.equal(manifest.host_permissions, undefined);
-  for (const script of manifest.content_scripts) assert.deepEqual(script.matches, ['https://www.youtube.com/*']);
+  const youtube = ['https://www.youtube.com/*', 'https://m.youtube.com/*'];
+  for (const script of manifest.content_scripts) assert.deepEqual(script.matches, youtube);
+  for (const entry of manifest.web_accessible_resources) assert.deepEqual(entry.matches, youtube);
 });
 
 test('page-world scripts load before the scripts that use them', () => {

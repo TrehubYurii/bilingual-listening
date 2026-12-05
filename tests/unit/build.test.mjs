@@ -28,6 +28,12 @@ test('the Firefox build uses an event page and a Gecko ID', () => {
   assert.deepEqual(firefox.content_scripts, manifest.content_scripts);
 });
 
+test('the Firefox build is marked for Firefox for Android', () => {
+  const firefox = firefoxManifest(manifest);
+  assert.deepEqual(firefox.browser_specific_settings.gecko_android, { strict_min_version: FIREFOX_MIN });
+  assert.ok(manifest.content_scripts.every(script => script.matches.includes('https://m.youtube.com/*')), 'runs on the mobile site');
+});
+
 function unzip(buffer) {
   const end = buffer.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
   let at = buffer.readUInt32LE(end + 16);

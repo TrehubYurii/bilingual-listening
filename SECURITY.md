@@ -15,7 +15,7 @@ You should get a first answer within 7 days.
 
 ## Scope
 
-The extension runs only on `https://www.youtube.com/*`, asks only for the `storage`
+The extension runs only on `https://www.youtube.com/*` and `https://m.youtube.com/*`, asks only for the `storage`
 permission, sends nothing to any server and loads no remote code.
 Reports that show a way around any of this are especially welcome.
 

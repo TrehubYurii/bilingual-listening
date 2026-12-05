@@ -86,7 +86,7 @@ Play two audio tracks of the same YouTube video at once, one in each ear, with b
 | Permission | Justification |
 | --- | --- |
 | `storage` | Saves the user's settings (language profile, language priority lists, panel and stereo options) locally. |
-| Host access `https://www.youtube.com/*` (content scripts) | The extension adds its panel to YouTube watch pages and routes the video's audio tracks to the left and right channels. It runs on no other site. |
+| Host access `https://www.youtube.com/*`, `https://m.youtube.com/*` (content scripts) | The extension adds its panel to YouTube watch pages (desktop and mobile site) and routes the video's audio tracks to the left and right channels. It runs on no other site. |
 
 **Remote code:** No, I am not using remote code. All JavaScript, including the MP3 encoder
 (`vendor/lamejs`), is in the package.
@@ -123,6 +123,7 @@ privacy policy apply. The Firefox build:
 - needs Firefox 149 or newer (`HTMLMediaElement.captureStream()` without a prefix);
 - declares `data_collection_permissions: none`, matching the privacy policy;
 - has the add-on ID `bilingual-listening@trehubyurii.github.io` (keep it for all versions);
+- is marked for Firefox for Android (`gecko_android`), see [android.md](android.md);
 - passes `npx web-ext lint`;
 - saves MP3 and SRT through the browser's downloads, because Firefox has no folder picker.
 

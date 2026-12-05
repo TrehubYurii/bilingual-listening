@@ -13,7 +13,7 @@ import firefox from 'selenium-webdriver/firefox.js';
 import ScriptManager from 'selenium-webdriver/bidi/scriptManager.js';
 import { GECKO_ID } from '../../scripts/build.mjs';
 import { startStub } from './https-stub.mjs';
-import { WATCH_URL, testHooks } from './youtube-stub.mjs';
+import { MOBILE_WATCH_URL, WATCH_URL, testHooks } from './youtube-stub.mjs';
 
 const EXTENSION = fileURLToPath(new URL('../../dist/firefox', import.meta.url));
 const UUID = '6f0c6a52-1d3e-4b7a-9a43-6d0f0a7b8c11';
@@ -29,7 +29,7 @@ before(async () => {
     .addArguments('-headless')
     .setAcceptInsecureCerts(true)
     .enableBidi()
-    .setPreference('network.dns.localDomains', 'www.youtube.com')
+    .setPreference('network.dns.localDomains', 'www.youtube.com,m.youtube.com')
     .setPreference('extensions.webextensions.uuids', JSON.stringify({ [GECKO_ID]: UUID }))
     .setPreference('intl.locale.requested', 'uk')
     .setPreference('media.autoplay.default', 0)
@@ -120,4 +120,15 @@ test('stereo plays the second track in a hidden player', async () => {
     assert.fail('stereo did not connect: ' + status);
   });
   assert.equal(await driver.executeScript('return document.querySelector("#movie_player").getAudioTrack().id'), 'en.4');
+});
+
+test('on the mobile site (as in Firefox for Android) the panel appears under the player and stereo connects', async () => {
+  await openExtensionPage(OPTIONS);
+  await waitForProfiles();
+  await driver.executeAsyncScript('chrome.storage.local.set({panelEnabled: true, autoStereo: true}).then(arguments[0])');
+  await driver.get(MOBILE_WATCH_URL);
+  await driver.wait(until.elementLocated(By.css('ytm-single-column-watch-next-results-renderer > [data-bl-panel]')), 15000);
+  await driver.executeAsyncScript('document.querySelector("video").play().then(arguments[0], arguments[0])');
+  const other = 'return document.querySelector(\'iframe[src*="/embed/"]\')?.contentDocument?.querySelector("#movie_player")?.getAudioTrack?.()?.id ?? null';
+  await driver.wait(async () => (await driver.executeScript(other)) === 'uk.3', 20000);
 });
