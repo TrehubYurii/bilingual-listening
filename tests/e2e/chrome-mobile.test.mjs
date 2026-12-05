@@ -87,6 +87,18 @@ test('on a phone no icon in the volume and speed rows covers a button', async ()
   await page.close();
 });
 
+test('with default settings stereo waits for a tap on the title, then starts', async () => {
+  const { page } = await watch();
+  await page.locator('[data-bl-panel] .brand:enabled').waitFor();
+  await page.evaluate(() => document.querySelector('video').play());
+  await page.waitForTimeout(3000);
+  assert.equal(await page.evaluate(() => document.querySelector('iframe[src*="/embed/"], iframe[src*="/watch"]')), null, 'no second player before the tap');
+  assert.equal(await page.locator('[data-bl-panel] .brand').getAttribute('aria-pressed'), 'false');
+  await page.locator('[data-bl-panel] .brand').tap();
+  await page.waitForFunction(() => document.querySelector('iframe[src*="/embed/"]'), null, { timeout: 15000 });
+  await page.close();
+});
+
 test('stereo and MP3 + SRT saving work by touch on the mobile site', async () => {
   await browser.storage({ panelEnabled: true, autoStereo: false });
   const { page, errors } = await watch();
