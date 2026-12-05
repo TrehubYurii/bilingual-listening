@@ -32,10 +32,11 @@ jobs:
       - run: gh release upload "$GITHUB_REF_NAME" dist/*.zip --clobber
         env:
           GH_TOKEN: ${{ github.token }}
+      # Mozilla can take from minutes to over an hour to sign; wait up to 90 minutes.
       - name: Sign the Firefox add-on (unlisted) on addons.mozilla.org
         if: env.AMO_JWT_ISSUER != '' && env.AMO_JWT_SECRET != ''
         run: |
-          npx web-ext sign --channel=unlisted --source-dir dist/firefox --artifacts-dir signed \
+          npx web-ext sign --channel=unlisted --source-dir dist/firefox --artifacts-dir signed --approval-timeout=5400000 \
             --api-key="$AMO_JWT_ISSUER" --api-secret="$AMO_JWT_SECRET"
           version=$(node -p "require('./src/manifest.json').version")
           mv signed/*.xpi "signed/bilingual-listening-$version.xpi"
