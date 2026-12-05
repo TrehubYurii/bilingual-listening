@@ -26,8 +26,7 @@ before(async () => {
   stub = await startStub(Number(process.env.STUB_PORT || 443));
   downloads = mkdtempSync(join(tmpdir(), 'bl-downloads-'));
   const options = new firefox.Options()
-    // System access lets the test open moz-extension:// pages, which plain WebDriver navigation refuses.
-    .addArguments('-headless', '-remote-allow-system-access')
+    .addArguments('-headless')
     .setAcceptInsecureCerts(true)
     .enableBidi()
     .setPreference('network.dns.localDomains', 'www.youtube.com')
@@ -39,7 +38,9 @@ before(async () => {
     .setPreference('browser.download.useDownloadDir', true)
     .setPreference('browser.download.always_ask_before_handling_new_types', false);
   if (process.env.FIREFOX_BIN) options.setBinary(process.env.FIREFOX_BIN);
-  driver = await new Builder().forBrowser(Browser.FIREFOX).setFirefoxOptions(options).build();
+  // System access lets the test open moz-extension:// pages, which plain WebDriver navigation refuses.
+  const service = new firefox.ServiceBuilder().addArguments('--allow-system-access');
+  driver = await new Builder().forBrowser(Browser.FIREFOX).setFirefoxOptions(options).setFirefoxService(service).build();
   await driver.installAddon(EXTENSION, true);
   const scripts = await ScriptManager([], driver);
   await scripts.addPreloadScript(`() => { ${testHooks} delete window.showDirectoryPicker; }`);
