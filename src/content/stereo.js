@@ -1552,7 +1552,7 @@
       panel.displayMute(muted);
       if (muted) running.channels.forEach(channel => { channel.gain.gain.value = 0; });
       else {
-        try { updateStereo(running); } catch { stop(ui('Це відео не вдалося відтворити у стереорежимі.')); }
+        try { updateStereo(running); } catch (error) { failed(running, error); }
       }
     };
     running.markEnded = () => { running.reachedEnd = true; };
@@ -1699,6 +1699,18 @@
       return false;
     }
     return true;
+  }
+
+  // An unexpected error: keep the message on screen with the error and the state, so
+  // that it can be reported from a phone.
+  function failed(running, error) {
+    const where = String(error?.stack ?? '').split('\n').find(line => /stereo\.js/.test(line)) ?? '';
+    let note = '';
+    try { note = attemptNote(running); } catch { /* Report the original error alone. */ }
+    const details = `${error?.name ?? 'Error'}: ${error?.message ?? error}; ${where.trim().slice(-60)}; ` +
+      `${running.startupHold ? 'hold, ' : ''}${note}`;
+    console.info('[Bilingual Listening] stereo error:', error);
+    stop(ui('Це відео не вдалося відтворити у стереорежимі.') + ' [' + details + ']', true);
   }
 
   function nextSource(running) {
@@ -2140,9 +2152,7 @@
     if (!session && preferencesReady) autoStartStereo(page, player, start);
     renderSubtitles(page.panel, player);
     if (session) {
-      try { updateStereo(session); } catch {
-        stop(ui('Це відео не вдалося відтворити у стереорежимі.'));
-      }
+      try { updateStereo(session); } catch (error) { failed(session, error); }
     }
   }
 
