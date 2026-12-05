@@ -1,5 +1,5 @@
 const template = document.querySelector('#settings').cloneNode(true);
-const profilesPromise = fetch(chrome.runtime.getURL('locale-profiles.json')).then(response => response.json());
+const profilesPromise = fetch(chrome.runtime.getURL('data/locale-profiles.json')).then(response => response.json());
 let revision = 0;
 let current;
 let savingProfile;

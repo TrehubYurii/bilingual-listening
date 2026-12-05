@@ -13,7 +13,7 @@
   document.addEventListener('bl-request-settings', publish, {signal});
   // The page-world recorder loads its audio worklet from the extension.
   try {
-    document.documentElement.dataset.blTapWorklet = chrome.runtime.getURL('tap-worklet.js');
+    document.documentElement.dataset.blTapWorklet = chrome.runtime.getURL('content/tap-worklet.js');
   } catch (error) {
     invalidated(error);
   }

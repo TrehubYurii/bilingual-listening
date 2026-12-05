@@ -1,9 +1,15 @@
 {
   "manifest_version": 3,
   "name": "Bilingual Listening",
-  "version": "3.8.48",
+  "version": "3.9.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwDYddv3xa0D7fCGJLgMSdD64G2h34YFzCZgJ+eWUIaalHePApSead8ws013PH+MevMsnkdHRAKfsPMtzF9mumpK4w3LsIyfRabW2mvoikKJQWShn7nrjuoerCu+3hyMwRB9F2lIXxJUj5ermzKN3Y2DLpRUuDSYATR3qMbKE6FJkRTD/Z3M5NMMBgiR6PQWDB/sAhDWqVD9g7NhOjW2lRlk9P8hjuTEe64FgQrTcSc8PpA+jp5NTy+++jmin1M7FAeLjLyyxUubolORf1NZTGndscNPU3gqqnZ36sAPKsj+sM1fZY/IXUDfEC3i3SBPojqhwV6F4p9hPwSM4NbCDiQIDAQAB",
   "description": "__MSG_description__",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "minimum_chrome_version": "116",
   "content_scripts": [
     {
@@ -11,12 +17,12 @@
         "https://www.youtube.com/*"
       ],
       "js": [
-        "language-names.js",
-        "preferences.js",
-        "track-labels.js",
-        "lame.js",
-        "mp3-export.js",
-        "stereo.js"
+        "shared/language-names.js",
+        "shared/preferences.js",
+        "content/track-labels.js",
+        "vendor/lamejs/lame.js",
+        "content/mp3-export.js",
+        "content/stereo.js"
       ],
       "world": "MAIN",
       "run_at": "document_idle"
@@ -26,8 +32,8 @@
         "https://www.youtube.com/*"
       ],
       "js": [
-        "profile-settings.js",
-        "bridge.js"
+        "shared/profile-settings.js",
+        "content/bridge.js"
       ],
       "run_at": "document_idle"
     }
@@ -38,7 +44,7 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "tap-worklet.js"
+        "content/tap-worklet.js"
       ],
       "matches": [
         "https://www.youtube.com/*"
@@ -46,15 +52,20 @@
     }
   ],
   "options_ui": {
-    "page": "options.html",
+    "page": "options/options.html",
     "open_in_tab": true
   },
   "action": {
-    "default_title": "__MSG_optionsTitle__"
+    "default_title": "__MSG_optionsTitle__",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
   },
   "background": {
-    "service_worker": "worker.js"
+    "service_worker": "background/worker.js"
   },
   "author": "ChatGPT & Yurii Trehub",
-  "default_locale": "en"
+  "default_locale": "en",
+  "homepage_url": "https://github.com/TrehubYurii/bilingual-listening"
 }

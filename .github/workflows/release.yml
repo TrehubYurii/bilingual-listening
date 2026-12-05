@@ -1,0 +1,29 @@
+name: Release
+
+# Publishing a release on GitHub builds the extension and attaches the zips to it.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  assets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Check that the tag matches the manifest version
+        run: |
+          version=$(node -p "require('./src/manifest.json').version")
+          test "${GITHUB_REF_NAME#v}" = "$version" || { echo "Tag $GITHUB_REF_NAME does not match manifest version $version"; exit 1; }
+      - run: npm run build
+      - run: gh release upload "$GITHUB_REF_NAME" dist/*.zip --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}

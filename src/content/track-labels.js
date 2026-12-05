@@ -1,4 +1,4 @@
-// Generated from ui-locales by build-track-labels.cjs.
+// Generated from the interface packs in data/ui-locales.
 globalThis.bilingualTrackLabels = {
  "aa": [
   "Youtube isteeriyoh gada",
