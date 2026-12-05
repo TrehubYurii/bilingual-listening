@@ -32,7 +32,7 @@ export default [
   },
   {
     // Callbacks run inside the browser.
-    files: ['tests/e2e/**/*.mjs'],
+    files: ['tests/e2e/**/*.mjs', 'scripts/screenshots.mjs'],
     languageOptions: { globals: { ...globals.browser, ...globals.webextensions } }
   },
   {
