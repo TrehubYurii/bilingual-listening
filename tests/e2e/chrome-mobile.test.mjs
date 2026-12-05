@@ -145,6 +145,40 @@ test('a hidden player that waits for a tap is started by the next tap on the pag
   await page.close();
 });
 
+test('stereo starts when, as in Firefox, a paused element gives no audio to capture', async () => {
+  await browser.storage({ panelEnabled: true, autoStereo: false });
+  const page = await browser.page();
+  await page.addInitScript(() => {
+    if (window === top) return;
+    const original = HTMLMediaElement.prototype.captureStream;
+    HTMLMediaElement.prototype.captureStream = function () {
+      const real = original.call(this);
+      const stream = new MediaStream();
+      const sync = () => {
+        if (this.paused) return;
+        for (const track of real.getAudioTracks()) if (!stream.getTrackById(track.id)) stream.addTrack(track);
+      };
+      this.addEventListener('playing', sync);
+      sync();
+      return stream;
+    };
+  });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(MOBILE_WATCH_URL);
+  await page.locator('[data-bl-panel]').waitFor({ state: 'attached', timeout: 15000 });
+  await page.evaluate(() => document.querySelector('video').play());
+  await page.locator('[data-bl-panel] button:enabled', { hasText: 'Enable stereo' }).tap();
+  await page.waitForFunction(() => {
+    const status = document.querySelector('[data-bl-panel]').shadowRoot.querySelector('p[role=status]').textContent;
+    const helper = document.querySelector('iframe[src*="/embed/"]')?.contentDocument?.querySelector('video');
+    return status === '' && !document.querySelector('video').paused && helper && !helper.paused;
+  }, null, { timeout: 20000 });
+  assert.match(await page.locator('[data-bl-panel] button', { hasText: /stereo/ }).first().textContent(), /Disable stereo/);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test('subtitles work on the mobile player, also when YouTube requires its token', async () => {
   stubOptions.requirePot = true;
   await browser.storage({ panelEnabled: true, autoStereo: false });

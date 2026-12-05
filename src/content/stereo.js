@@ -848,11 +848,19 @@
       track = player.getOption('captions', 'track');
     } catch { return null; }
     if (!list.length) return null;
-    const on = Boolean(track?.languageCode);
+    // The player can report a default (even unservable) track while captions are off,
+    // so prefer its own on/off state where it has one.
+    let shown;
+    try { shown = player.isSubtitlesOn?.(); } catch {}
+    const on = typeof shown === 'boolean' ? shown : Boolean(track?.languageCode && track.is_servable !== false);
     return {
       on,
       click() {
         try {
+          if (typeof player.toggleSubtitles === 'function') {
+            player.toggleSubtitles();
+            if (on || !player.isSubtitlesOn || player.isSubtitlesOn()) return;
+          }
           if (on) {
             player.setOption('captions', 'track', {});
             player.unloadModule?.('captions');
@@ -1914,7 +1922,7 @@
         if (running.route) running.route.passthrough.gain.value = 1;
       }
       running.deadline = performance.now() + sourceTimeout;
-      panel.status.textContent = ui('Chrome очікує взаємодії. Клацніть на сторінці, щоб запустити стерео.');
+      panel.status.textContent = ui('Браузер очікує взаємодії. Торкніться сторінки або клацніть на ній, щоб запустити стерео.');
       return;
     }
     if (mainAd) {
@@ -2032,8 +2040,11 @@
         return;
       }
       const mainReady = captureForMix(running, mainChannel, mainVideo);
-      const otherReady = captureForMix(running, otherChannel, otherVideo);
-      if (!mainReady || !otherReady) {
+      // Firefox gives a capture of a paused element no live audio track until it plays,
+      // so the second track cannot be required here: it is captured once both play, and
+      // its channel stays silent until then.
+      captureForMix(running, otherChannel, otherVideo);
+      if (!mainReady) {
         if (online && performance.now() > running.deadline) {
           if (needsSecond) nextSource(running);
           else stop(ui('Не вдалося підключити звук. Відео на паузі.'));
