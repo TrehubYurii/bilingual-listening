@@ -5,8 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## Unreleased
 
-## 3.10.1
+## 3.10.2
 - When an ad blocker blocks YouTube's own requests, the panel is not shown; instead it asks to turn the blocker off for youtube.com (with a "Check again" button). / Якщо блокувальник реклами блокує запити самого YouTube, панель не показується; натомість з'являється прохання вимкнути його для youtube.com (з кнопкою «Перевірити ще раз»).
+- Release: waits up to 90 minutes for Mozilla to sign the Firefox add-on. / Реліз чекає на підпис Mozilla до 90 хвилин.
+
+## 3.10.1
 - Android (Firefox, m.youtube.com): stereo no longer gives up when the hidden second player waits for a tap. It is started on the next tap on the page and muted explicitly, and the panel asks for that tap. / Android: стерео більше не здається, коли прихований другий програвач чекає дотику; він запускається наступним дотиком до сторінки, примусово без звуку, а панель просить торкнутися.
 - The hidden second player waits, muted, until the main video plays, also before the first play and after an ad; before, it could run ahead (with its subtitles, and audibly in Chrome). Ads in the second player are muted. / Прихований другий програвач чекає без звуку, доки не запуститься основне відео, також до першого запуску й після реклами; раніше він міг бігти наперед (разом із субтитрами, а в Chrome і зі звуком). Реклама в другому програвачі без звуку.
 - Desktop site: the second track now plays in a hidden watch page from the start. YouTube refuses an embedded player inside youtube.com (error 152 - 4) for every video, so stereo on www.youtube.com could not start. / Сайт для комп'ютера: друга доріжка одразу грає в прихованій сторінці перегляду. YouTube відмовляє вбудованому програвачу всередині youtube.com (помилка 152 - 4) для всіх відео, тож стерео на www.youtube.com не запускалося.

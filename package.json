@@ -1,6 +1,6 @@
 {
   "name": "bilingual-listening",
-  "version": "3.10.1",
+  "version": "3.10.2",
   "private": true,
   "description": "Browser extension: two YouTube audio tracks at once, one per ear, with bilingual subtitles and MP3 + SRT export.",
   "license": "Apache-2.0",
