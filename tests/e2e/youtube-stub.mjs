@@ -114,6 +114,10 @@ export function respond(url) {
       segs: [{ utf8: uk ? ['Доброго ранку.', 'Як справи?', 'Усе добре.'][i] : ['Good morning.', 'How are you?', 'All is well.'][i] }] }));
     return { status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ events }) };
   }
+  // YouTube's own logging and ad endpoints, which ad blockers filter; the extension probes them.
+  if (pathname === '/generate_204' || /^\/(youtubei\/v1\/log_event|pagead\/|api\/stats\/)/.test(pathname)) {
+    return { status: 204, headers: {}, body: '' };
+  }
   return { status: 404, headers: { 'content-type': 'text/plain' }, body: 'not found' };
 }
 

@@ -236,3 +236,28 @@ test('before the first play the hidden watch page waits for the main video', asy
   }, null, { timeout: 20000 });
   await page.close();
 });
+
+// An ad blocker that blocks YouTube's own requests (here log_event, as reported from a Mac)
+// breaks the hidden second player. The panel then only asks to turn the blocker off.
+test('with an ad blocker the panel is replaced by a request to turn it off', async () => {
+  await browser.storage({ panelEnabled: true, autoStereo: false });
+  const page = await browser.page();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  let blocking = true;
+  await page.route(/\/youtubei\/v1\/log_event/, route => blocking ? route.abort('blockedbyclient') : route.fallback());
+  await page.goto(WATCH_URL);
+  const warning = page.locator('[data-bl-adblock]');
+  await warning.waitFor({ state: 'attached', timeout: 15000 });
+  assert.match(await page.evaluate(() => document.querySelector('[data-bl-adblock]').shadowRoot.textContent),
+    /ad blocker/i, 'it names the ad blocker');
+  await page.waitForTimeout(1000);
+  assert.equal(await page.locator('[data-bl-panel]').count(), 0, 'no panel while the blocker is on');
+
+  blocking = false;
+  await page.evaluate(() => document.querySelector('[data-bl-adblock]').shadowRoot.querySelector('button').click());
+  await page.locator('[data-bl-panel]').waitFor({ state: 'attached', timeout: 15000 });
+  assert.equal(await warning.count(), 0, 'the request disappears once the blocker is off');
+  assert.deepEqual(errors, []);
+  await page.close();
+});

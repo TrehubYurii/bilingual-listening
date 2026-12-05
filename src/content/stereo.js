@@ -2200,7 +2200,65 @@
     return box;
   }
 
+  // Ad blockers that block YouTube's own requests break the hidden second player, so the
+  // panel is not offered while one is active. The probes are same-origin requests without
+  // cookies to addresses that blockers filter; a rejected fetch means a blocked request.
+  const adBlock = { state: 'unknown', host: null };
+  const adBlockProbes = ['/youtubei/v1/log_event?alt=json', '/pagead/id', '/api/stats/ads'];
+
+  async function reachable(path) {
+    try {
+      (await fetch(location.origin + path, { credentials: 'omit', cache: 'no-store', redirect: 'manual' })).body?.cancel();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function detectAdBlock() {
+    adBlock.state = 'checking';
+    const [control, ...probes] = await Promise.all(['/generate_204', ...adBlockProbes].map(reachable));
+    // When even the control request fails the network is down; do not blame a blocker.
+    adBlock.state = control && probes.includes(false) ? 'blocked' : 'clear';
+    update();
+  }
+
+  function adBlockWarning() {
+    if (adBlock.host) return adBlock.host;
+    const host = document.createElement('div');
+    host.setAttribute('data-bl-adblock', '');
+    const root = host.attachShadow({ mode: 'closed' });
+    const style = document.createElement('style');
+    style.textContent = `:host{display:block;margin:12px 0;font:14px Roboto,Arial,sans-serif;color:var(--yt-spec-text-primary,#0f0f0f)}
+      p{margin:0 0 8px}section{border:1px solid #d93025;border-radius:12px;padding:12px}
+      button{font:inherit;min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--yt-spec-10-percent-layer,#ccc);background:transparent;color:inherit;cursor:pointer}
+      @media(pointer:coarse){button{min-height:44px}}`;
+    const section = document.createElement('section');
+    const text = document.createElement('p');
+    text.setAttribute('role', 'alert');
+    text.textContent = ui('Блокувальник реклами заважає Bilingual Listening. Вимкніть його для youtube.com і оновіть сторінку.');
+    const again = document.createElement('button');
+    again.type = 'button';
+    again.textContent = ui('Перевірити ще раз');
+    again.addEventListener('click', () => { if (adBlock.state !== 'checking') void detectAdBlock(); });
+    section.append(text, again);
+    root.append(style, section);
+    adBlock.host = host;
+    return host;
+  }
+
   function update() {
+    if (adBlock.state === 'unknown') void detectAdBlock();
+    if (adBlock.state !== 'clear') {
+      const watching = location.pathname === '/watch';
+      if (adBlock.state === 'blocked' && watching) {
+        const mount = panelMount();
+        const warning = adBlockWarning();
+        if (mount && warning.parentElement !== mount) mount.prepend(warning);
+      } else if (!watching) adBlock.host?.remove();
+      return;
+    }
+    adBlock.host?.remove();
     const id = location.pathname === '/watch' ? new URLSearchParams(location.search).get('v') : null;
     if (page?.id !== id) {
       stop();
