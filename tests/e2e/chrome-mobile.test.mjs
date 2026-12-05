@@ -126,21 +126,26 @@ test('a hidden player that waits for a tap is started by the next tap on the pag
   const panel = '[data-bl-panel] ';
   await page.locator(panel + 'button', { hasText: 'Enable stereo' }).tap();
   const status = () => page.evaluate(() => document.querySelector('[data-bl-panel]').shadowRoot.querySelector('p[role=status]').textContent);
-  await page.waitForFunction(() => /Tap the page to start the second track/.test(
+  await page.waitForFunction(() => /Press ▶ in the second player below the panel/.test(
     document.querySelector('[data-bl-panel]').shadowRoot.querySelector('p[role=status]').textContent), null, { timeout: 15000 });
   const helper = () => page.evaluate(() => {
     const player = document.querySelector('iframe[src*="/embed/"]').contentDocument.querySelector('#movie_player');
     return { state: player.getPlayerState(), track: player.getAudioTrack().id, muted: player.querySelector('video').muted };
   });
   assert.equal((await helper()).state, 5, 'still cued without a tap');
+  const frameShown = () => page.evaluate(() => document.querySelector('iframe[src*="/embed/"]').getAttribute('aria-hidden') === 'false');
+  assert.equal(await frameShown(), true, 'the second player is shown so that it can be started by hand');
   await page.locator('.slim-video-information').tap();
   await page.waitForFunction(() => document.querySelector('iframe[src*="/embed/"]').contentDocument
-    .querySelector('#movie_player').getAudioTrack().id === 'uk.3', null, { timeout: 15000 });
+    .querySelector('#movie_player').getPlayerState() !== 5, null, { timeout: 5000 });
+  await page.waitForFunction(() => document.querySelector('iframe[src*="/embed/"]').contentDocument
+    .querySelector('#movie_player').getAudioTrack().id === 'uk.3', null, { timeout: 25000 });
   const started = await helper();
   assert.equal(started.muted, true, 'the helper is muted, it only feeds the mix');
-  await page.waitForFunction(() => !/Tap the page/.test(
-    document.querySelector('[data-bl-panel]').shadowRoot.querySelector('p[role=status]').textContent), null, { timeout: 15000 });
+  await page.waitForFunction(() => !/Press ▶ in the second player/.test(
+    document.querySelector('[data-bl-panel]').shadowRoot.querySelector('p[role=status]').textContent), null, { timeout: 25000 });
   assert.doesNotMatch(await status(), /YouTube/);
+  assert.equal(await frameShown(), false, 'hidden again once it plays');
   assert.deepEqual(errors, []);
   await page.close();
 });

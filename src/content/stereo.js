@@ -1700,9 +1700,13 @@
     const helper = helperPlayer(running);
     if (!helperIdle(helper)) return false;
     try {
-      // The embed ignores mute=1 on some browsers, so mute explicitly before starting.
+      // The embed ignores mute=1 on some browsers, so mute explicitly before starting:
+      // Firefox lets a muted element start without its own gesture.
       helper.mute?.();
+      const video = helper.querySelector('video');
+      if (video) video.muted = true;
       helper.playVideo?.();
+      if (video?.currentSrc && video.paused) void video.play().catch(() => {});
     } catch {
       return false;
     }
@@ -1968,6 +1972,11 @@
       ? running.audio ?? otherPlayer?.querySelector('video.html5-main-video')
       : mainVideo;
     const otherTrack = matchingTrack(otherPlayer, otherId);
+    if (running.revealedForStart && !otherAd && !helperIdle(otherPlayer)) {
+      running.revealedForStart = false;
+      running.idleSince = null;
+      setFrameVisible(running, false);
+    }
     running.otherVideo = needsSecond ? otherVideo : null;
     if (needsSecond && otherVideo) otherVideo.muted = true;
     if (!otherAd) running.adProgress = null;
@@ -2005,7 +2014,16 @@
         }
         if (now - running.idleSince >= 6000) {
           running.deadline = now + sourceTimeout;
-          panel.status.textContent = ui('Торкніться сторінки, щоб запустити другу доріжку.');
+          // Some browsers start the hidden player only from a press inside it, so show it
+          // under the panel for the user to start; it is hidden again once it plays.
+          if (!running.frameVisible) {
+            setFrameVisible(running, true);
+            running.revealedForStart = true;
+          }
+          let state;
+          try { state = otherPlayer.getPlayerState?.(); } catch {}
+          panel.status.textContent = (ui('Натисніть ▶ у другому програвачі під панеллю, щоб запустити другу доріжку.') +
+            ` [${state ?? '-'}; ${attemptNote(running)}]`);
         } else {
           panel.status.textContent = waiting || ui('Очікуємо завантаження другої доріжки…');
         }
