@@ -1,6 +1,6 @@
 let localeIndex;
 async function loadInterface(locale) {
-  localeIndex ??= fetch(chrome.runtime.getURL('ui-locales/index.json'))
+  localeIndex ??= fetch(chrome.runtime.getURL('data/ui-locales/index.json'))
     .then(response => response.json()).catch(error => { localeIndex = undefined; throw error; });
   const index = await localeIndex;
   const parsed = new Intl.Locale(locale);
@@ -9,7 +9,7 @@ async function loadInterface(locale) {
   const candidates = [parsed.baseName.toLowerCase(), (language + '-' + script).toLowerCase(), language];
   const pack = candidates.find(code => Object.hasOwn(index, code));
   if (pack) {
-    const response = await fetch(chrome.runtime.getURL('ui-locales/' + pack + '.json'));
+    const response = await fetch(chrome.runtime.getURL('data/ui-locales/' + pack + '.json'));
     return {interfaceLocale:pack, interfacePack:await response.json(),
       interfaceCoverage:index[pack] === true ? 'full' : index[pack]};
   }
@@ -18,7 +18,7 @@ async function loadInterface(locale) {
 }
 async function detectProfile(choice = 'auto') {
   choice = String(choice).replaceAll('_','-').toLowerCase();
-  const profiles = await (await fetch(chrome.runtime.getURL('locale-profiles.json'))).json();
+  const profiles = await (await fetch(chrome.runtime.getURL('data/locale-profiles.json'))).json();
   let locale = chrome.i18n.getUILanguage();
   let source = 'Chrome';
   if (choice.startsWith('auto:')) {

@@ -1,3 +1,4 @@
+/* exported profileStorageKey, readProfileSettings */
 const languageKeys = ['firstList', 'secondList', 'firstListMode', 'secondListMode', 'secondLanguage', 'ukrainianSubtitles'];
 function profileStorageKey(profile, key) {
   return profile !== 'auto' && languageKeys.includes(key) ? 'profile.' + profile + '.' + key : key;

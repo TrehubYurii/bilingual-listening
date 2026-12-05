@@ -18,6 +18,7 @@
   }
 
   const fileStem = (title, id) =>
+    // eslint-disable-next-line no-control-regex -- control characters are not allowed in file names
     ((title || 'YouTube').replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) || 'YouTube') +
     (id ? ' [' + id + ']' : '');
 
@@ -530,5 +531,5 @@
     return { stop, worklet: !(tap.node instanceof ScriptProcessorNode), get seconds() { return mp3.seconds; } };
   }
 
-  globalThis.bilingualMp3Export = { record, pickFolder, combine, srt, id3 };
+  globalThis.bilingualMp3Export = { record, pickFolder, combine, retime, srt, id3, fileStem };
 })();
