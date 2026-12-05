@@ -61,3 +61,11 @@ test('zip archives round-trip, compressed and stored', () => {
   assert.ok(files['dir/текст.txt'].equals(text));
   assert.ok(files.a.equals(tiny));
 });
+
+test('the release waits long enough for Mozilla to sign the Firefox add-on', async () => {
+  const { readFileSync } = await import('node:fs');
+  const workflow = readFileSync(new URL('../../.github/workflows/release.yml', import.meta.url), 'utf8');
+  const timeout = Number(workflow.match(/web-ext sign[^\n]*--approval-timeout=(\d+)/)?.[1]);
+  // web-ext's default of 15 minutes was too short for 3.10.1.
+  assert.ok(timeout >= 60 * 60 * 1000, `approval timeout ${timeout} ms`);
+});

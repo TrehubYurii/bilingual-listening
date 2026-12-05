@@ -304,6 +304,7 @@
         section :is(select,button){min-height:44px}
         .pick button,.volume button{min-height:40px;min-width:40px;font-size:16px}
         .volume{grid-template-columns:44px 40px minmax(0,1fr) 40px 5ch}
+        .playback .volume{grid-template-columns:72px 40px minmax(0,1fr) 40px 5ch}
         .volume input{height:32px}
         .controls{gap:8px}
         .controls>button{flex:1 1 calc(50% - 8px)}
@@ -836,11 +837,51 @@
     }
   }
 
+  // The mobile player has no ".ytp-subtitles-button"; switch its captions through the
+  // player API instead, in the same shape as the desktop button.
+  function apiCaptions(player) {
+    if (typeof player?.setOption !== 'function' || typeof player.getOption !== 'function') return null;
+    let list, track;
+    try {
+      const listed = player.getOption('captions', 'tracklist', { includeAsr: true });
+      list = Array.isArray(listed) && listed.length ? listed
+        : player.getPlayerResponse?.()?.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
+      track = player.getOption('captions', 'track');
+    } catch { return null; }
+    if (!list.length) return null;
+    // The player can report a default (even unservable) track while captions are off,
+    // so prefer its own on/off state where it has one.
+    let shown;
+    try { shown = player.isSubtitlesOn?.(); } catch {}
+    const on = typeof shown === 'boolean' ? shown : Boolean(track?.languageCode && track.is_servable !== false);
+    return {
+      on,
+      click() {
+        try {
+          if (typeof player.toggleSubtitles === 'function') {
+            player.toggleSubtitles();
+            if (on || !player.isSubtitlesOn || player.isSubtitlesOn()) return;
+          }
+          if (on) {
+            player.setOption('captions', 'track', {});
+            player.unloadModule?.('captions');
+          } else {
+            player.loadModule?.('captions');
+            const choice = list.find(item => item.kind !== 'asr') ?? list[0];
+            player.setOption('captions', 'track', choice.kind ? choice : { languageCode: choice.languageCode });
+          }
+        } catch { /* The player can refuse while it is still loading. */ }
+      }
+    };
+  }
+
   function refreshCaptions(button, player) {
-    const native = player?.querySelector('.ytp-subtitles-button');
-    const available = native && !native.disabled && !native.hidden &&
-      native.style.display !== 'none' && native.getAttribute('aria-disabled') !== 'true';
-    const active = Boolean(available && native.getAttribute('aria-pressed') === 'true');
+    const ccButton = player?.querySelector('.ytp-subtitles-button');
+    const native = ccButton ?? apiCaptions(player);
+    const available = ccButton
+      ? !ccButton.disabled && !ccButton.hidden && ccButton.style.display !== 'none' && ccButton.getAttribute('aria-disabled') !== 'true'
+      : Boolean(native);
+    const active = Boolean(available && (ccButton ? ccButton.getAttribute('aria-pressed') === 'true' : native.on));
     const label = available
       ? (active ? ui('Вимкнути субтитри') : ui('Увімкнути субтитри'))
       : ui('Субтитри недоступні');
@@ -914,13 +955,36 @@
     return cues.sort((a, b) => a.start - b.start);
   }
 
+  // The caption list in the player response can lack the proof-of-origin token ("pot")
+  // that YouTube now requires; without it the server answers with an empty body. The
+  // player's own subtitle requests carry it, so borrow it from those for the same video.
+  const tokenParams = ['pot', 'potc', 'c', 'cver', 'cplayer', 'cmodel', 'cos', 'cosver', 'cplatform', 'cbrand', 'cbr', 'cbrver'];
+  function withPlayerToken(href, entries = performance.getEntriesByType('resource')) {
+    const url = new URL(href);
+    if (url.searchParams.has('pot')) return href;
+    for (let i = entries.length - 1; i >= 0; i--) {
+      const name = entries[i].name;
+      if (!name.startsWith(url.origin + '/api/timedtext?')) continue;
+      const seen = new URL(name);
+      if (seen.searchParams.get('v') !== url.searchParams.get('v') || !seen.searchParams.get('pot')) continue;
+      for (const key of tokenParams) {
+        const value = seen.searchParams.get(key);
+        if (value !== null && !url.searchParams.has(key)) url.searchParams.set(key, value);
+      }
+      return url.href;
+    }
+    return href;
+  }
+
   async function loadCaptionPlan(plan, download, signal) {
-    const urls = [...new Set([...(plan.direct ? [plan.original, plan.url] : []), plan.translation, plan.translatedOriginal].filter(Boolean))];
+    const plain = [...(plan.direct ? [plan.original, plan.url] : []), plan.translation, plan.translatedOriginal].filter(Boolean);
+    const urls = [...new Set(plain.flatMap(url => [withPlayerToken(url), url]))];
     for (const url of urls) {
       if (signal.aborted) return null;
       try {
         const cues = await download(url);
-        return cues;
+        // An empty answer usually means a missing token; try the next address.
+        if (cues?.length) return cues;
       } catch {
         // The native and JSON versions can be served independently.
       }
@@ -1300,6 +1364,13 @@
     panel.host.classList.toggle('captions-only', list.length < 2 && !session);
     if (list.length < 2 && !session) {
       panel.button.disabled = true;
+      // The mobile player loads its media, and with it the audio tracks, only after the
+      // first tap on play, so say that rather than leave a silently disabled button.
+      if (location.hostname === 'm.youtube.com' && video?.paused && video.readyState === 0 &&
+          !panel.status.textContent) {
+        notice(panel.status, ui('Запустіть відео, щоб завантажити аудіодоріжки.'),
+          () => !video.isConnected || !video.paused || video.readyState > 0);
+      }
       panel.signature = '';
       panel.host.hidden = false;
       return;
@@ -1338,7 +1409,7 @@
     channel.gain.disconnect();
   }
 
-  function stop(message = '') {
+  function stop(message = '', keep = false) {
     if (!session) return;
     const running = session;
     session = null;
@@ -1359,7 +1430,8 @@
     running.panel.mute.hidden = true;
     running.panel.showPlayer.hidden = true;
     running.panel.adHint.textContent = '';
-    if (message) briefNotice(running.panel.status, message);
+    if (message && keep) notice(running.panel.status, message);
+    else if (message) briefNotice(running.panel.status, message);
     else notice(running.panel.status, '');
   }
 
@@ -1489,7 +1561,7 @@
       panel.displayMute(muted);
       if (muted) running.channels.forEach(channel => { channel.gain.gain.value = 0; });
       else {
-        try { updateStereo(running); } catch { stop(ui('Це відео не вдалося відтворити у стереорежимі.')); }
+        try { updateStereo(running); } catch (error) { failed(running, error); }
       }
     };
     running.markEnded = () => { running.reachedEnd = true; };
@@ -1505,7 +1577,7 @@
     void context.resume().catch(() => {
       if (session === running) stop(ui('Chrome заблокував відтворення звуку.'));
     });
-    if (selected[0] !== selected[1]) loadFrame(running, 'embed');
+    if (selected[0] !== selected[1]) loadFrame(running, firstMode());
     return true;
   }
 
@@ -1519,6 +1591,13 @@
     frame.style.cssText = visible
       ? 'display:block;width:100%;height:360px;margin-top:8px;border:0'
       : 'position:fixed;left:-10000px;top:0;width:240px;height:200px;pointer-events:none;border:0';
+  }
+
+  // YouTube refuses an /embed player framed in a www.youtube.com page (error 152), so
+  // the desktop site plays the second track in a hidden watch page. On m.youtube.com
+  // the embed opens the mobile watch page itself and starts more readily.
+  function firstMode() {
+    return location.hostname === 'm.youtube.com' ? 'embed' : 'watch';
   }
 
   function loadFrame(running, mode) {
@@ -1588,7 +1667,92 @@
     return { mainId: selected[mainIndex], otherId: selected[otherIndex], otherIndex };
   }
 
+  // A short technical note on why a way of playing the second track failed. It is shown
+  // with the final error so that a user can report it (there is no console on phones).
+  function attemptNote(running) {
+    const ids = player => tracks(player).map(track => track.id).join('+') || '-';
+    const parts = [running.mode + (running.mainIndex ? '/swap' : '')];
+    const frame = running.frame;
+    if (frame) {
+      let where;
+      try { where = frame.contentWindow.location.host + frame.contentWindow.location.pathname.split('/').slice(0, 2).join('/'); }
+      catch { where = 'cross-origin'; }
+      const helper = frame.contentDocument?.querySelector('#movie_player');
+      const video = helper?.querySelector('video');
+      parts.push('frame ' + where, helper ? 'tracks ' + ids(helper) : 'no player',
+        video ? 'video ' + video.readyState + (video.paused ? 'p' : '') : 'no video');
+    }
+    if (running.audio) parts.push('audio ' + (running.audio.error?.code ?? running.audio.readyState));
+    return parts.join(', ');
+  }
+
+  function helperPlayer(running) {
+    try { return running.frame?.contentDocument?.querySelector('#movie_player') ?? null; } catch { return null; }
+  }
+
+  // The helper has a player but has not loaded any media: it is cued (5), unstarted (-1)
+  // or has no state yet, and its video element is empty.
+  function helperIdle(helper) {
+    if (!helper) return false;
+    let state;
+    try { state = helper.getPlayerState?.(); } catch {}
+    if (state !== undefined && state !== 5 && state !== -1) return false;
+    const video = helper.querySelector('video');
+    // Our own play() calls can leave an empty element unpaused, so an element without a
+    // source counts as idle as well.
+    return !video || (video.readyState === 0 && (video.paused || !video.currentSrc));
+  }
+
+  // The embedded player refuses videos whose owner disabled embedding (YouTube error
+  // 150/152): it shows an error screen and loads no media. Such a helper never starts.
+  function helperError(helper) {
+    if (!helper) return false;
+    let status;
+    try { status = helper.getPlayerResponse?.()?.playabilityStatus?.status; } catch {}
+    if (status && status !== 'OK') return true;
+    const error = helper.querySelector('.ytp-error, .ytp-error-content, .ytp-error-content-wrap');
+    if (error && error.style.display !== 'none' && !error.hidden && error.getClientRects().length) return true;
+    return helper.classList.contains('ytp-embed-error') || helper.classList.contains('unstarted-mode') &&
+      Boolean(helper.ownerDocument.querySelector('.ytp-error-content-wrap-reason'));
+  }
+
+  function kickHelper(running) {
+    if (running.mode === 'audio') return false;
+    const helper = helperPlayer(running);
+    if (!helperIdle(helper)) return false;
+    try {
+      // The embed ignores mute=1 on some browsers, so mute explicitly before starting:
+      // Firefox lets a muted element start without its own gesture.
+      helper.mute?.();
+      const video = helper.querySelector('video');
+      if (video) video.muted = true;
+      helper.playVideo?.();
+      if (video?.currentSrc && video.paused) void video.play().catch(() => {});
+    } catch {
+      return false;
+    }
+    return true;
+  }
+
+  // An unexpected error: keep the message on screen with the error and the state, so
+  // that it can be reported from a phone.
+  function failed(running, error) {
+    const where = String(error?.stack ?? '').split('\n').find(line => /stereo\.js/.test(line)) ?? '';
+    let note = '';
+    try { note = attemptNote(running); } catch { /* Report the original error alone. */ }
+    const details = `${error?.name ?? 'Error'}: ${error?.message ?? error}; ${where.trim().slice(-60)}; ` +
+      `${running.startupHold ? 'hold, ' : ''}${note}`;
+    console.info('[Bilingual Listening] stereo error:', error);
+    stop(ui('Це відео не вдалося відтворити у стереорежимі.') + ' [' + details + ']', true);
+  }
+
   function nextSource(running) {
+    (running.attempts ||= []).push(attemptNote(running) + (helperError(helperPlayer(running)) ? ', error' : ''));
+    running.idleSince = null;
+    if (running.revealedForStart) {
+      running.revealedForStart = false;
+      running.frameVisible = false;
+    }
     if (running.mode === 'embed') {
       loadFrame(running, 'watch');
       running.panel.status.textContent = ui('Шукаємо другу доріжку в програвачі YouTube…');
@@ -1624,11 +1788,14 @@
       running.active = false;
       if (running.route) running.route.passthrough.gain.value = 1;
       running.channels.forEach(channel => { channel.gain.gain.value = 0; });
-      loadFrame(running, 'embed');
+      loadFrame(running, firstMode());
       running.panel.status.textContent = ui('Пробуємо інший спосіб підключити вибрані доріжки…');
       return;
     }
-    stop(ui('YouTube не надав джерела для одночасного відтворення цієї пари доріжок.'));
+    const details = `${location.host}; main ${tracks(running.mainPlayer).map(track => track.id).join('+') || '-'}; ` +
+      `want ${running.selected.join(' + ')}; ${running.attempts.join(' | ')}`;
+    console.info('[Bilingual Listening] no second source:', details);
+    stop(ui('YouTube не надав джерела для одночасного відтворення цієї пари доріжок.') + ' [' + details + ']', true);
   }
 
   // After the end of a video the helper YouTube player stays in its "ended" state
@@ -1752,6 +1919,11 @@
     }
     running.mainAd = mainAd;
     const otherPlayer = frame?.contentDocument?.querySelector('#movie_player');
+    // The helper only feeds the mix. Its ads can play in another video element, so mute
+    // every one of them, also while the main video waits.
+    for (const media of frame?.contentDocument?.querySelectorAll('video, audio') ?? []) {
+      if (!media.muted) media.muted = true;
+    }
     const otherAd = Boolean(otherPlayer && isAd(otherPlayer));
     if (otherAd !== Boolean(running.otherAd)) {
       running.otherAd = otherAd;
@@ -1785,7 +1957,7 @@
         if (running.route) running.route.passthrough.gain.value = 1;
       }
       running.deadline = performance.now() + sourceTimeout;
-      panel.status.textContent = ui('Chrome очікує взаємодії. Клацніть на сторінці, щоб запустити стерео.');
+      panel.status.textContent = ui('Браузер очікує взаємодії. Торкніться сторінки або клацніть на ній, щоб запустити стерео.');
       return;
     }
     if (mainAd) {
@@ -1810,7 +1982,13 @@
         channels.forEach(channel => { channel.gain.gain.value = 0; });
         running.adProgress = null;
         if (running.sync) running.sync.locked = false;
-        if (running.otherVideo && !running.otherAd) running.otherVideo.pause();
+        // The hidden watch page starts playing on its own; hold it until the main video plays,
+        // also before the first play, when running.otherVideo is not known yet.
+        const helperVideo = running.otherVideo ?? running.audio ?? otherPlayer?.querySelector('video.html5-main-video');
+        if (helperVideo && helperVideo !== mainVideo && !running.otherAd && !helperVideo.paused) {
+          helperVideo.pause();
+          try { otherPlayer?.pauseVideo?.(); } catch { /* The element is paused anyway. */ }
+        }
         panel.status.textContent = waiting;
         return;
       }
@@ -1831,6 +2009,11 @@
       ? running.audio ?? otherPlayer?.querySelector('video.html5-main-video')
       : mainVideo;
     const otherTrack = matchingTrack(otherPlayer, otherId);
+    if (running.revealedForStart && !otherAd && !helperIdle(otherPlayer)) {
+      running.revealedForStart = false;
+      running.idleSince = null;
+      setFrameVisible(running, false);
+    }
     running.otherVideo = needsSecond ? otherVideo : null;
     if (needsSecond && otherVideo) otherVideo.muted = true;
     if (!otherAd) running.adProgress = null;
@@ -1856,6 +2039,36 @@
           nextSource(running);
         } else {
           panel.status.textContent = waiting;
+        }
+      } else if (online && needsSecond && !running.audio && helperError(otherPlayer)) {
+        nextSource(running);
+      } else if (online && needsSecond && !running.audio && helperIdle(otherPlayer)) {
+        // The helper waits for a page gesture. Try to start it, then ask for a tap
+        // instead of giving up on this source.
+        const now = performance.now();
+        if (now >= (running.nextKick ?? 0)) {
+          kickHelper(running);
+          running.nextKick = now + 3000;
+          running.idleSince ??= now;
+        }
+        if (running.mode === 'embed' && now - running.idleSince >= 8000) {
+          // An embedded player that loads nothing even after being started is usually
+          // refused by YouTube in a way the page does not expose; use the watch page.
+          nextSource(running);
+        } else if (now - running.idleSince >= 6000) {
+          running.deadline = now + sourceTimeout;
+          // Some browsers start the hidden player only from a press inside it, so show it
+          // under the panel for the user to start; it is hidden again once it plays.
+          if (!running.frameVisible) {
+            setFrameVisible(running, true);
+            running.revealedForStart = true;
+          }
+          let state;
+          try { state = otherPlayer.getPlayerState?.(); } catch {}
+          panel.status.textContent = (ui('Натисніть ▶ у другому програвачі під панеллю, щоб запустити другу доріжку.') +
+            ` [${state ?? '-'}; ${attemptNote(running)}]`);
+        } else {
+          panel.status.textContent = waiting || ui('Очікуємо завантаження другої доріжки…');
         }
       } else if (online && (running.audio?.error || performance.now() > running.deadline)) {
         nextSource(running);
@@ -1888,8 +2101,11 @@
         return;
       }
       const mainReady = captureForMix(running, mainChannel, mainVideo);
-      const otherReady = captureForMix(running, otherChannel, otherVideo);
-      if (!mainReady || !otherReady) {
+      // Firefox gives a capture of a paused element no live audio track until it plays,
+      // so the second track cannot be required here: it is captured once both play, and
+      // its channel stays silent until then.
+      captureForMix(running, otherChannel, otherVideo);
+      if (!mainReady) {
         if (online && performance.now() > running.deadline) {
           if (needsSecond) nextSource(running);
           else stop(ui('Не вдалося підключити звук. Відео на паузі.'));
@@ -1959,9 +2175,11 @@
   }
 
   function resumeStereoAfterGesture(event) {
-    if (event.isTrusted && session?.context.state === 'suspended') {
-      void session.context.resume().catch(() => {});
-    }
+    if (!event.isTrusted || !session) return;
+    if (session.context.state === 'suspended') void session.context.resume().catch(() => {});
+    // Firefox for Android can keep the hidden helper player cued until it is started
+    // from a user gesture; the page's activation also covers the same-origin frame.
+    if (kickHelper(session)) session.kickedByGesture = true;
   }
 
   // Desktop site: the column under the player. Mobile site (m.youtube.com): the list
@@ -1983,7 +2201,65 @@
     return box;
   }
 
+  // Ad blockers that block YouTube's own requests break the hidden second player, so the
+  // panel is not offered while one is active. The probes are same-origin requests without
+  // cookies to addresses that blockers filter; a rejected fetch means a blocked request.
+  const adBlock = { state: 'unknown', host: null };
+  const adBlockProbes = ['/youtubei/v1/log_event?alt=json', '/pagead/id', '/api/stats/ads'];
+
+  async function reachable(path) {
+    try {
+      (await fetch(location.origin + path, { credentials: 'omit', cache: 'no-store', redirect: 'manual' })).body?.cancel();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function detectAdBlock() {
+    adBlock.state = 'checking';
+    const [control, ...probes] = await Promise.all(['/generate_204', ...adBlockProbes].map(reachable));
+    // When even the control request fails the network is down; do not blame a blocker.
+    adBlock.state = control && probes.includes(false) ? 'blocked' : 'clear';
+    update();
+  }
+
+  function adBlockWarning() {
+    if (adBlock.host) return adBlock.host;
+    const host = document.createElement('div');
+    host.setAttribute('data-bl-adblock', '');
+    const root = host.attachShadow({ mode: 'closed' });
+    const style = document.createElement('style');
+    style.textContent = `:host{display:block;margin:12px 0;font:14px Roboto,Arial,sans-serif;color:var(--yt-spec-text-primary,#0f0f0f)}
+      p{margin:0 0 8px}section{border:1px solid #d93025;border-radius:12px;padding:12px}
+      button{font:inherit;min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--yt-spec-10-percent-layer,#ccc);background:transparent;color:inherit;cursor:pointer}
+      @media(pointer:coarse){button{min-height:44px}}`;
+    const section = document.createElement('section');
+    const text = document.createElement('p');
+    text.setAttribute('role', 'alert');
+    text.textContent = ui('Блокувальник реклами заважає Bilingual Listening. Вимкніть його для youtube.com і оновіть сторінку.');
+    const again = document.createElement('button');
+    again.type = 'button';
+    again.textContent = ui('Перевірити ще раз');
+    again.addEventListener('click', () => { if (adBlock.state !== 'checking') void detectAdBlock(); });
+    section.append(text, again);
+    root.append(style, section);
+    adBlock.host = host;
+    return host;
+  }
+
   function update() {
+    if (adBlock.state === 'unknown') void detectAdBlock();
+    if (adBlock.state !== 'clear') {
+      const watching = location.pathname === '/watch';
+      if (adBlock.state === 'blocked' && watching) {
+        const mount = panelMount();
+        const warning = adBlockWarning();
+        if (mount && warning.parentElement !== mount) mount.prepend(warning);
+      } else if (!watching) adBlock.host?.remove();
+      return;
+    }
+    adBlock.host?.remove();
     const id = location.pathname === '/watch' ? new URLSearchParams(location.search).get('v') : null;
     if (page?.id !== id) {
       stop();
@@ -2006,9 +2282,7 @@
     if (!session && preferencesReady) autoStartStereo(page, player, start);
     renderSubtitles(page.panel, player);
     if (session) {
-      try { updateStereo(session); } catch {
-        stop(ui('Це відео не вдалося відтворити у стереорежимі.'));
-      }
+      try { updateStereo(session); } catch (error) { failed(session, error); }
     }
   }
 

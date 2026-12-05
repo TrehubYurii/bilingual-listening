@@ -2,7 +2,7 @@
 import { after, afterEach, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { launch, pageSettings } from './chromium.mjs';
-import { WATCH_URL } from './youtube-stub.mjs';
+import { MOBILE_WATCH_URL, WATCH_URL } from './youtube-stub.mjs';
 
 let browser;
 before(async () => { browser = await launch(); });
@@ -121,7 +121,7 @@ test('stereo plays the second track in a hidden player and can be swapped and tu
   await page.evaluate(() => document.querySelector('video').play());
   const panel = '[data-bl-panel] ';
   const state = () => page.evaluate(() => {
-    const frame = document.querySelector('iframe[src*="/embed/"]');
+    const frame = document.querySelector('iframe[src*="/watch"]');
     return {
       main: document.querySelector('#movie_player').getAudioTrack().id,
       other: frame?.contentDocument?.querySelector('#movie_player')?.getAudioTrack?.()?.id ?? null,
@@ -129,8 +129,10 @@ test('stereo plays the second track in a hidden player and can be swapped and tu
     };
   });
   await page.locator(panel + 'button', { hasText: 'Enable stereo' }).click();
-  await page.waitForFunction(() => document.querySelector('iframe[src*="/embed/"]')?.contentDocument?.querySelector('#movie_player')?.getAudioTrack?.()?.id === 'uk.3');
+  await page.waitForFunction(() => document.querySelector('iframe[src*="/watch"]')?.contentDocument?.querySelector('#movie_player')?.getAudioTrack?.()?.id === 'uk.3');
   assert.deepEqual(await state(), { main: 'en.4', other: 'uk.3', hidden: 'true' }, 'English on the left, Ukrainian in the hidden player');
+  // YouTube refuses an embedded player inside a www.youtube.com page (error 152).
+  assert.equal(await page.locator('iframe[src*="/embed/"]').count(), 0, 'the desktop site uses a watch page, not an embed');
   await page.locator(panel + 'button', { hasText: 'Disable stereo' }).waitFor();
 
   const swap = page.locator(panel + 'button.swap');
@@ -140,7 +142,7 @@ test('stereo plays the second track in a hidden player and can be swapped and tu
   assert.equal(await swap.getAttribute('aria-pressed'), 'false');
 
   await page.locator(panel + 'button', { hasText: 'Disable stereo' }).click();
-  await page.waitForFunction(() => !document.querySelector('iframe[src*="/embed/"]'));
+  await page.waitForFunction(() => !document.querySelector('iframe[src*="/watch"]'));
   await page.locator(panel + 'button', { hasText: 'Enable stereo' }).waitFor();
   assert.deepEqual(errors, []);
   await page.close();
@@ -162,5 +164,100 @@ test('MP3 recording takes the stereo mix while stereo is on', async () => {
     }
     return mp3 > 10000;
   }, null, { timeout: 15000, polling: 250 });
+  await page.close();
+});
+
+test('on the mobile site a refused embed is left at once for a hidden watch page', async () => {
+  await browser.storage({ panelEnabled: true, autoStereo: false });
+  const page = await browser.page();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  // m.youtube.com starts with the embedded player; here YouTube refuses it (error 152).
+  await page.goto(MOBILE_WATCH_URL + '&noembed=1');
+  await page.locator('[data-bl-panel]').waitFor({ state: 'attached', timeout: 15000 });
+  await page.evaluate(() => document.querySelector('video').play());
+  await page.locator('[data-bl-panel] button:enabled', { hasText: 'Enable stereo' }).click();
+  // Without the fix the extension waited 25 s on the refused embed and then gave up.
+  await page.waitForFunction(() => document.querySelector('iframe[src*="/watch"]')?.contentDocument
+    ?.querySelector('#movie_player')?.getAudioTrack?.()?.id === 'uk.3', null, { timeout: 12000 });
+  await page.waitForFunction(() => document.querySelector('[data-bl-panel]').shadowRoot
+    .querySelector('p[role=status]').textContent === '', null, { timeout: 15000 });
+  assert.equal(await page.locator('iframe[src*="/embed/"]').count(), 0, 'the refused embed is gone');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test('without Premium: after an ad in the hidden watch page, both tracks play in sync', async () => {
+  await browser.storage({ panelEnabled: true, autoStereo: false });
+  const page = await browser.page();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(WATCH_URL + '&ad=1');
+  await page.locator('[data-bl-panel]').waitFor({ state: 'attached', timeout: 15000 });
+  await page.evaluate(() => document.querySelector('video').play());
+  await page.locator('[data-bl-panel] button:enabled', { hasText: 'Enable stereo' }).click();
+  await page.waitForFunction(() => /An ad is playing in the second player/.test(
+    document.querySelector('[data-bl-panel]').shadowRoot.textContent));
+  assert.equal(await page.locator('iframe[src*="/watch"]').getAttribute('aria-hidden'), 'false', 'the ad is shown so that it can be skipped');
+  assert.equal(await page.evaluate(() => [...document.querySelector('iframe[src*="/watch"]').contentDocument.querySelectorAll('video')]
+    .every(video => video.muted)), true, 'the ad in the second player is not heard');
+  await page.waitForFunction(() => {
+    const helper = document.querySelector('iframe[src*="/watch"]')?.contentDocument?.querySelector('video');
+    const main = document.querySelector('video');
+    return helper && !helper.closest('.ad-showing') && !main.paused && !helper.paused &&
+      main.currentTime > 1 && Math.abs(main.currentTime - helper.currentTime) < 0.5 &&
+      document.querySelector('[data-bl-panel]').shadowRoot.querySelector('p[role=status]').textContent === '';
+  }, null, { timeout: 30000 });
+  assert.equal(await page.locator('iframe[src*="/watch"]').getAttribute('aria-hidden'), 'true', 'hidden again after the ad');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test('before the first play the hidden watch page waits for the main video', async () => {
+  // Default settings: stereo starts with the page, while the main video is still paused.
+  await browser.storage({ panelEnabled: true });
+  const page = await browser.page();
+  await page.goto(WATCH_URL + '&autoplay=1');
+  await page.locator('[data-bl-panel]').waitFor({ state: 'attached', timeout: 15000 });
+  await page.waitForFunction(() => document.querySelector('iframe[src*="/watch"]')?.contentDocument?.querySelector('video')?.readyState >= 2);
+  await page.waitForTimeout(2000);
+  const helper = () => page.evaluate(() => {
+    const video = document.querySelector('iframe[src*="/watch"]').contentDocument.querySelector('video');
+    return { paused: video.paused, time: video.currentTime };
+  });
+  const held = await helper();
+  assert.equal(held.paused, true, 'the second track does not run ahead of a paused main video');
+  assert.ok(held.time < 1, `it stays at the start (${held.time})`);
+  await page.evaluate(() => document.querySelector('video').play());
+  await page.waitForFunction(() => {
+    const main = document.querySelector('video');
+    const other = document.querySelector('iframe[src*="/watch"]').contentDocument.querySelector('video');
+    return !other.paused && main.currentTime > 1 && Math.abs(main.currentTime - other.currentTime) < 0.5;
+  }, null, { timeout: 20000 });
+  await page.close();
+});
+
+// An ad blocker that blocks YouTube's own requests (here log_event, as reported from a Mac)
+// breaks the hidden second player. The panel then only asks to turn the blocker off.
+test('with an ad blocker the panel is replaced by a request to turn it off', async () => {
+  await browser.storage({ panelEnabled: true, autoStereo: false });
+  const page = await browser.page();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  let blocking = true;
+  await page.route(/\/youtubei\/v1\/log_event/, route => blocking ? route.abort('blockedbyclient') : route.fallback());
+  await page.goto(WATCH_URL);
+  const warning = page.locator('[data-bl-adblock]');
+  await warning.waitFor({ state: 'attached', timeout: 15000 });
+  assert.match(await page.evaluate(() => document.querySelector('[data-bl-adblock]').shadowRoot.textContent),
+    /ad blocker/i, 'it names the ad blocker');
+  await page.waitForTimeout(1000);
+  assert.equal(await page.locator('[data-bl-panel]').count(), 0, 'no panel while the blocker is on');
+
+  blocking = false;
+  await page.evaluate(() => document.querySelector('[data-bl-adblock]').shadowRoot.querySelector('button').click());
+  await page.locator('[data-bl-panel]').waitFor({ state: 'attached', timeout: 15000 });
+  assert.equal(await warning.count(), 0, 'the request disappears once the blocker is off');
+  assert.deepEqual(errors, []);
   await page.close();
 });

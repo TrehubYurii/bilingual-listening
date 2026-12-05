@@ -114,7 +114,7 @@ test('stereo plays the second track in a hidden player', async () => {
   await driver.get(WATCH_URL);
   await driver.wait(until.elementLocated(By.css('[data-bl-panel]')), 15000);
   await driver.executeAsyncScript('document.querySelector("video").play().then(arguments[0], arguments[0])');
-  const other = 'return document.querySelector(\'iframe[src*="/embed/"]\')?.contentDocument?.querySelector("#movie_player")?.getAudioTrack?.()?.id ?? null';
+  const other = 'return document.querySelector(\'iframe[src*="/watch"]\')?.contentDocument?.querySelector("#movie_player")?.getAudioTrack?.()?.id ?? null';
   await driver.wait(async () => (await driver.executeScript(other)) === 'uk.3', 20000).catch(async () => {
     const status = await driver.executeScript('return [...document.querySelector("[data-bl-panel]").shadowRoot.querySelectorAll("button, [role=status]")].map(n => n.textContent).join(" | ")');
     assert.fail('stereo did not connect: ' + status);
@@ -131,4 +131,23 @@ test('on the mobile site (as in Firefox for Android) the panel appears under the
   await driver.executeAsyncScript('document.querySelector("video").play().then(arguments[0], arguments[0])');
   const other = 'return document.querySelector(\'iframe[src*="/embed/"]\')?.contentDocument?.querySelector("#movie_player")?.getAudioTrack?.()?.id ?? null';
   await driver.wait(async () => (await driver.executeScript(other)) === 'uk.3', 20000);
+});
+
+// Gecko gives no audio to capture from a paused element; stereo used to stay paused
+// after an ad in the second player because it waited for that capture.
+test('after an ad in the hidden player, both tracks play in sync (no Premium)', async () => {
+  await openExtensionPage(OPTIONS);
+  await waitForProfiles();
+  await driver.executeAsyncScript('chrome.storage.local.set({panelEnabled: true, autoStereo: true}).then(arguments[0])');
+  await driver.get(WATCH_URL + '&ad=1');
+  await driver.wait(until.elementLocated(By.css('[data-bl-panel]')), 15000);
+  await driver.executeAsyncScript('document.querySelector("video").play().then(arguments[0], arguments[0])');
+  const synced = `const helper = document.querySelector('iframe[src*="/watch"]')?.contentDocument?.querySelector('video');
+    const main = document.querySelector('video');
+    return Boolean(helper && !helper.closest('.ad-showing') && !main.paused && !helper.paused && main.currentTime > 1 &&
+      Math.abs(main.currentTime - helper.currentTime) < 0.5);`;
+  await driver.wait(async () => driver.executeScript(synced), 40000).catch(async () => {
+    const status = await driver.executeScript('return [...document.querySelector("[data-bl-panel]").shadowRoot.querySelectorAll("button, [role=status]")].map(n => n.textContent).join(" | ")');
+    assert.fail('stereo did not resume after the ad: ' + status);
+  });
 });

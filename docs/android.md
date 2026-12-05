@@ -24,7 +24,10 @@ Firefox for Android installs only add-ons signed by Mozilla.
 ## Use
 
 1. Open a video on `m.youtube.com` (the YouTube **app** cannot run extensions; use the website in Firefox).
-2. The **Bilingual Listening** panel is under the player. Tap it to open the panel and turn on stereo.
+2. Start the video first: the mobile player loads its audio tracks only after the first tap on play.
+   Then the **Bilingual Listening** panel under the player can turn on stereo.
+   If the panel asks to **press ▶ in the second player**, a second YouTube player appears under
+   the panel: press its ▶ once. It hides again when it plays.
 3. Settings: menu (⋮) → **Extensions** → **Bilingual Listening** → **Settings**.
    The user guide opens from there.
 
@@ -89,7 +92,10 @@ Firefox для Android встановлює лише додатки, підпи�
 ### Користування
 
 1. Відкрийте відео на `m.youtube.com` у Firefox (застосунок YouTube розширень не підтримує).
-2. Панель **Bilingual Listening** — під програвачем. Торкніться її, щоб розгорнути панель і ввімкнути стерео.
+2. Спершу запустіть відео: мобільний програвач завантажує аудіодоріжки лише після першого натискання відтворення.
+   Тоді панель **Bilingual Listening** під програвачем зможе ввімкнути стерео.
+   Якщо панель просить **натиснути ▶ у другому програвачі**, під панеллю з'явиться другий програвач YouTube:
+   натисніть у ньому ▶ один раз. Коли він запуститься, знову сховається.
 3. Налаштування: меню (⋮) → **Розширення** → **Bilingual Listening** → **Налаштування**. Звідти відкривається й інструкція.
 
 Порада: слухайте в навушниках. Якщо панелі немає, оновіть сторінку.

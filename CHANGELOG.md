@@ -5,6 +5,23 @@ All notable changes to this project are documented here. The format follows
 
 ## Unreleased
 
+## 3.10.2
+- When an ad blocker blocks YouTube's own requests, the panel is not shown; instead it asks to turn the blocker off for youtube.com (with a "Check again" button). / Якщо блокувальник реклами блокує запити самого YouTube, панель не показується; натомість з'являється прохання вимкнути його для youtube.com (з кнопкою «Перевірити ще раз»).
+- Phone: the stopwatch icon in the speed row no longer covers the "−" button. / Телефон: значок секундоміра в рядку швидкості більше не налазить на кнопку «−».
+- Release: waits up to 90 minutes for Mozilla to sign the Firefox add-on. / Реліз чекає на підпис Mozilla до 90 хвилин.
+
+## 3.10.1
+- Android (Firefox, m.youtube.com): stereo no longer gives up when the hidden second player waits for a tap. It is started on the next tap on the page and muted explicitly, and the panel asks for that tap. / Android: стерео більше не здається, коли прихований другий програвач чекає дотику; він запускається наступним дотиком до сторінки, примусово без звуку, а панель просить торкнутися.
+- The hidden second player waits, muted, until the main video plays, also before the first play and after an ad; before, it could run ahead (with its subtitles, and audibly in Chrome). Ads in the second player are muted. / Прихований другий програвач чекає без звуку, доки не запуститься основне відео, також до першого запуску й після реклами; раніше він міг бігти наперед (разом із субтитрами, а в Chrome і зі звуком). Реклама в другому програвачі без звуку.
+- Desktop site: the second track now plays in a hidden watch page from the start. YouTube refuses an embedded player inside youtube.com (error 152 - 4) for every video, so stereo on www.youtube.com could not start. / Сайт для комп'ютера: друга доріжка одразу грає в прихованій сторінці перегляду. YouTube відмовляє вбудованому програвачу всередині youtube.com (помилка 152 - 4) для всіх відео, тож стерео на www.youtube.com не запускалося.
+- Videos whose owner disabled embedding (YouTube error 152): the extension notices the refusal (or an embed that loads nothing for 8 s) and takes the second track from a hidden watch page instead of waiting and failing. / Відео, які власник заборонив вбудовувати (помилка YouTube 152): розширення це помічає (або що вбудований програвач 8 с нічого не завантажує) й бере другу доріжку з прихованої сторінки перегляду, а не чекає й падає.
+- If the hidden second player still does not start, it is shown under the panel so that it can be started with ▶, with technical details in the message. / Якщо прихований другий програвач так і не запускається, він з'являється під панеллю, щоб його можна було запустити кнопкою ▶, а повідомлення містить технічні подробиці.
+- Firefox: stereo no longer stays paused after the start: a paused element gives no audio to capture there, so the second track is now captured once both videos play; this also fixes stereo after an ad in the second player. / Firefox: стерео більше не зависає на паузі на старті: там призупинене відео не віддає звук для захоплення, тож другу доріжку захоплюємо, коли обидва відео вже грають; це також лагодить стерео після реклами в другому програвачі.
+- The "click the page" hint no longer names Chrome, and an unexpected error stays on screen with details. / Підказка «клацніть на сторінці» більше не згадує Chrome, а несподівана помилка лишається на екрані з подробицями.
+- Mobile site: before the first play the panel says to start the video instead of showing a dead stereo button. / Мобільний сайт: до першого запуску панель просить запустити відео замість неактивної кнопки.
+- Mobile site: the subtitles button works through the player (it said "Subtitles unavailable"), and subtitle files are read with YouTube's token, which plain caption links now lack. / Мобільний сайт: кнопка субтитрів працює через програвач (раніше писала «Субтитри недоступні»), а файли субтитрів читаються з токеном YouTube, без якого посилання тепер порожні.
+- When stereo cannot find a source for the second track, the message stays on screen with technical details for a bug report (useful on phones, which have no console). / Якщо стерео не знаходить джерела другої доріжки, повідомлення лишається на екрані з технічними подробицями для звіту про помилку.
+
 ## 3.10.0
 - Android: works in Firefox for Android 149+ on the mobile site m.youtube.com; finger-sized controls on touch screens; settings and guide fit a phone. / Android: працює у Firefox для Android 149+ на m.youtube.com; великі кнопки на сенсорних екранах; налаштування й інструкція вміщаються на телефоні.
 - Release workflow can attach a Mozilla-signed .xpi. / Реліз може містити підписаний Mozilla .xpi.
