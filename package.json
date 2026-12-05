@@ -1,6 +1,6 @@
 {
   "name": "bilingual-listening",
-  "version": "3.9.0",
+  "version": "3.10.0",
   "private": true,
   "description": "Browser extension: two YouTube audio tracks at once, one per ear, with bilingual subtitles and MP3 + SRT export.",
   "license": "Apache-2.0",
@@ -16,7 +16,8 @@
     "test:e2e": "npm run build && node --test --test-concurrency=1 \"tests/e2e/chrome-*.test.mjs\"",
     "test:e2e:firefox": "npm run build && node --test --test-concurrency=1 tests/e2e/firefox.test.mjs",
     "screenshots": "npm run build && node scripts/screenshots.mjs en && node scripts/screenshots.mjs uk",
-    "coverage": "npm run build && c8 --check-coverage --lines 75 --functions 75 --branches 60 --all --src src --include 'src/**/*.js' --exclude 'src/vendor/**' --exclude 'src/content/track-labels.js' --exclude 'src/shared/language-names.js' --reporter=text-summary --reporter=text --reporter=lcov node --test --test-concurrency=1 \"tests/unit/*.test.mjs\" \"tests/e2e/chrome-*.test.mjs\""
+    "coverage": "npm run build && c8 --check-coverage --lines 75 --functions 75 --branches 60 --all --src src --include 'src/**/*.js' --exclude 'src/vendor/**' --exclude 'src/content/track-labels.js' --exclude 'src/shared/language-names.js' --reporter=text-summary --reporter=text --reporter=lcov node --test --test-concurrency=1 \"tests/unit/*.test.mjs\" \"tests/e2e/chrome-*.test.mjs\"",
+    "android": "npm run build && web-ext run -t firefox-android --source-dir dist/firefox"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

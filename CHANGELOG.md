@@ -5,6 +5,10 @@ All notable changes to this project are documented here. The format follows
 
 ## Unreleased
 
+## 3.10.0
+- Android: works in Firefox for Android 149+ on the mobile site m.youtube.com; finger-sized controls on touch screens; settings and guide fit a phone. / Android: працює у Firefox для Android 149+ на m.youtube.com; великі кнопки на сенсорних екранах; налаштування й інструкція вміщаються на телефоні.
+- Release workflow can attach a Mozilla-signed .xpi. / Реліз може містити підписаний Mozilla .xpi.
+
 ## 3.9.0
 - Firefox support (Firefox 149+): separate Firefox build; MP3 and SRT go to Downloads there. / Підтримка Firefox (149+): окрема збірка; MP3 і SRT зберігаються в «Завантаження».
 - Extension icon. / Іконка розширення.

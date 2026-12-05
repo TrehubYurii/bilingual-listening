@@ -9,9 +9,9 @@ import { respond } from './youtube-stub.mjs';
 export async function startStub(port) {
   const dir = mkdtempSync(join(tmpdir(), 'bl-cert-'));
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=www.youtube.com',
-    '-addext', 'subjectAltName=DNS:www.youtube.com', '-keyout', join(dir, 'key.pem'), '-out', join(dir, 'cert.pem')], { stdio: 'ignore' });
+    '-addext', 'subjectAltName=DNS:www.youtube.com,DNS:m.youtube.com', '-keyout', join(dir, 'key.pem'), '-out', join(dir, 'cert.pem')], { stdio: 'ignore' });
   const server = createServer({ key: readFileSync(join(dir, 'key.pem')), cert: readFileSync(join(dir, 'cert.pem')) }, (request, response) => {
-    const { status, headers, body } = respond('https://www.youtube.com' + request.url);
+    const { status, headers, body } = respond(`https://${request.headers.host?.split(':')[0] || 'www.youtube.com'}${request.url}`);
     response.writeHead(status, headers);
     response.end(body);
   });

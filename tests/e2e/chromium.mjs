@@ -13,16 +13,18 @@ export const extensionUrl = path => `chrome-extension://${EXTENSION_ID}/${path}`
 const SRC = fileURLToPath(new URL('../../src/', import.meta.url));
 const coverageDir = process.env.NODE_V8_COVERAGE;
 
-export async function launch() {
+// options: extra Playwright context options, e.g. a phone ({ viewport, isMobile, hasTouch, userAgent }).
+export async function launch(options = {}) {
   const profile = mkdtempSync(join(tmpdir(), 'bl-e2e-'));
   const context = await chromium.launchPersistentContext(profile, {
     channel: 'chromium',
     headless: true,
     locale: 'uk-UA',
     args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`, '--lang=uk',
-      '--autoplay-policy=no-user-gesture-required']
+      '--autoplay-policy=no-user-gesture-required'],
+    ...options
   });
-  await context.route(/^https:\/\/www\.youtube\.com\//, route => route.fulfill(respond(route.request().url())));
+  await context.route(/^https:\/\/(www|m)\.youtube\.com\//, route => route.fulfill(respond(route.request().url())));
   await context.addInitScript(testHooks);
   const pages = [];
   return {
