@@ -5,6 +5,9 @@ All notable changes to this project are documented here. The format follows
 
 ## Unreleased
 
+## 3.11.0
+- Second track from another YouTube video: paste a link (youtube.com, youtu.be, Shorts, live, or a video ID) under the channels and press "Choose". That video plays hidden in the right channel; its tracks appear in the right list. An offset slider (±120 s, step 0.5 s; a ?t= time code sets it) shifts the other video; while it has not started yet or has ended, its channel is silent. ✕ returns to this video's tracks. Works also for videos with a single audio track. / Друга доріжка з іншого відео YouTube: вставте посилання (youtube.com, youtu.be, Shorts, трансляція або ID відео) під каналами й натисніть «Вибрати». Те відео грає приховано в правому каналі, його доріжки з'являються в правому списку. Повзунок зсуву (±120 с, крок 0,5 с; часова мітка ?t= задає його) зміщує інше відео; поки воно ще не почалося або вже закінчилося, його канал мовчить. ✕ повертає доріжки цього відео. Працює й для відео з однією аудіодоріжкою.
+
 ## 3.10.2
 - When an ad blocker blocks YouTube's own requests, the panel is not shown; instead it asks to turn the blocker off for youtube.com (with a "Check again" button). / Якщо блокувальник реклами блокує запити самого YouTube, панель не показується; натомість з'являється прохання вимкнути його для youtube.com (з кнопкою «Перевірити ще раз»).
 - Phone: the stopwatch icon in the speed row no longer covers the "−" button. / Телефон: значок секундоміра в рядку швидкості більше не налазить на кнопку «−».

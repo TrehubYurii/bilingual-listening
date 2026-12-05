@@ -5,6 +5,9 @@ export const WATCH_URL = `https://www.youtube.com/watch?v=${VIDEO_ID}`;
 export const MOBILE_WATCH_URL = `https://m.youtube.com/watch?v=${VIDEO_ID}`;
 // The mobile site without the list under the player, as while it is still loading.
 export const MOBILE_BARE_URL = `https://m.youtube.com/watch?v=${VIDEO_ID}&bare=1`;
+// Another video, for the second track from a different YouTube page: one German track
+// and a longer file (40 s instead of 20 s).
+export const OTHER_ID = 'zyxwvutsrqp';
 
 const desktopBody = `<div id="movie_player"><video class="html5-main-video" src="/media.wav" loop></video></div><div id="below"></div>`;
 // m.youtube.com: the player sits in #player-container-id, the rest of the page in ytm-* elements.
@@ -13,17 +16,23 @@ const mobileBody = bare => `<ytm-app><ytm-watch><div id="player-container-id" cl
 ${bare ? '' : '<ytm-single-column-watch-next-results-renderer><div class="slim-video-information">Stub video</div></ytm-single-column-watch-next-results-renderer>'}
 </ytm-watch></ytm-app>`;
 
-const html = body => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Stub video - YouTube</title></head><body>
+const html = (body, id = VIDEO_ID) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Stub video - YouTube</title></head><body>
 ${body}
 <script nonce="stub">
 const player = document.getElementById('movie_player');
-const tracks = [{id: 'en.4', name: 'English (original)', isOriginal: true}, {id: 'uk.3', name: 'Ukrainian'}];
+const videoId = '${id}';
+const other = videoId === '${OTHER_ID}';
+// "single=1": the main video has only one audio track.
+const tracks = other ? [{id: 'de.2', name: 'Deutsch (original)', isOriginal: true}]
+  : top.location.search.includes('single=1') ? [{id: 'en.4', name: 'English (original)', isOriginal: true}]
+  : [{id: 'en.4', name: 'English (original)', isOriginal: true}, {id: 'uk.3', name: 'Ukrainian'}];
 let current = tracks[0];
 let captionTrack = null;
 // "cued=1" on the watch page: the hidden helper player stays cued, with no media and no
 // tracks, until playVideo() is called while the top page handles a click, as Firefox
 // for Android does with the embedded player.
 const video = player.querySelector('video');
+if (other) video.src = '/media-long.wav';
 let cued = window !== top && top.location.search.includes('cued=1');
 if (cued) video.removeAttribute('src');
 // "noembed=1": the owner disabled embedding, so the embedded player shows error 152.
@@ -55,11 +64,12 @@ Object.assign(player, {
   playVideo() {
     if (cued && top.event?.type !== 'click') return;
     if (refused) return;
-    if (cued) { cued = false; video.src = '/media.wav'; }
+    if (cued) { cued = false; video.src = other ? '/media-long.wav' : '/media.wav'; }
     return video.play();
   },
-  getVideoData: () => ({video_id: '${VIDEO_ID}', title: 'Stub video', author: 'Stub channel'}),
-  getPlayerResponse: () => ({videoDetails: {videoId: '${VIDEO_ID}'}, playabilityStatus: {status: refused ? 'UNPLAYABLE' : 'OK'}, captions: {playerCaptionsTracklistRenderer: {captionTracks: [
+  getVideoData: () => ({video_id: videoId, title: other ? 'Other stub video' : 'Stub video', author: 'Stub channel'}),
+  getDuration: () => video.duration,
+  getPlayerResponse: () => ({videoDetails: {videoId}, playabilityStatus: {status: refused ? 'UNPLAYABLE' : 'OK'}, captions: {playerCaptionsTracklistRenderer: {captionTracks: [
     {baseUrl: '/api/timedtext?v=${VIDEO_ID}&lang=en', languageCode: 'en'},
     {baseUrl: '/api/timedtext?v=${VIDEO_ID}&lang=uk', languageCode: 'uk'}]}}}),
   isMuted: () => false, getVolume: () => 100, setVolume() {},
@@ -99,14 +109,28 @@ export function wav(seconds = 20, rate = 44100) {
 
 // Set requirePot to answer subtitle requests without a "pot" token with an empty body,
 // as YouTube now does.
+let longWav;
 export const stubOptions = { requirePot: false };
 
-export function respond(url) {
+// Media answers byte ranges, as YouTube's servers do, so that the players can seek.
+function media(data, range) {
+  const headers = { 'content-type': 'audio/wav', 'accept-ranges': 'bytes' };
+  const [, from, to] = range?.match(/^bytes=(\d+)-(\d*)$/) ?? [];
+  if (from === undefined) return { status: 200, headers, body: data };
+  const end = Math.min(to ? Number(to) : data.length - 1, data.length - 1);
+  return { status: 206, headers: { ...headers, 'content-range': `bytes ${from}-${end}/${data.length}` },
+    body: data.subarray(Number(from), end + 1) };
+}
+
+export function respond(url, range) {
   const { hostname, pathname, searchParams } = new URL(url);
   const page = hostname === 'm.youtube.com' ? mobileBody(searchParams.has('bare')) : desktopBody;
-  // The extension plays the second track in a hidden embedded player of the same video.
-  if (pathname === '/watch' || pathname === `/embed/${VIDEO_ID}`) return { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': csp }, body: html(page) };
+  // The extension plays the second track in a hidden embedded player of the same video
+  // or, when the user chose one, of another video.
+  const id = pathname === '/watch' ? searchParams.get('v') : pathname.match(/^\/embed\/([\w-]{11})$/)?.[1];
+  if (id === VIDEO_ID || id === OTHER_ID) return { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': csp }, body: html(page, id) };
   if (pathname === '/media.wav') return { status: 200, headers: { 'content-type': 'audio/wav' }, body: wav() };
+  if (pathname === '/media-long.wav') return media(longWav ??= wav(40), range);
   if (pathname === '/api/timedtext') {
     if (stubOptions.requirePot && !searchParams.get('pot')) return { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' }, body: '' };
     const uk = searchParams.get('lang') === 'uk' || searchParams.get('tlang') === 'uk';

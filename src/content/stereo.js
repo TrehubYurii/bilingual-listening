@@ -59,6 +59,10 @@
   let page;
   let session;
   const mainRoutes = new WeakMap();
+  // A select value for "whatever track the player plays": a video whose player lists no
+  // audio tracks, or the default track of another video.
+  const ANY = '*';
+  const { parseVideoLink } = globalThis.bilingualVideoLink;
 
   function describe(track) {
     if (!track || typeof track !== 'object') return null;
@@ -92,10 +96,15 @@
   }
 
   function setTrack(player, id) {
+    if (id === ANY) return true;
     const choice = tracks(player).find(track => track.id === id);
     if (!choice) return false;
     if (currentTrack(player) !== id) player.setAudioTrack(choice.track);
     return true;
+  }
+
+  function onTrack(player, id) {
+    return id === ANY || currentTrack(player) === id;
   }
 
   function languageTag(value) {
@@ -152,7 +161,7 @@
 
   function updateLabels(panel, interactive = false) {
     panel.refreshLabels?.forEach(refresh => refresh());
-    const tags = panel.selects.map(select => languageTag(select.value || ''));
+    const tags = panel.selects.map(select => select.value === ANY ? '' : languageTag(select.value || ''));
     bilingualLabel(panel.heading, english[0], tags, 0);
     panel.channelLabels.forEach((node, index) => {
       const side = panel.swapped ? 1 - index : index;
@@ -319,6 +328,14 @@
         border-radius:7px;padding:4px 8px;background:var(--yt-spec-base-background,#fff);color:inherit;font:inherit}
       button{cursor:pointer;user-select:none;-webkit-user-select:none}button:disabled,select:disabled{opacity:.6;cursor:default}
       p{margin:8px 0 0;color:var(--yt-spec-text-secondary,#555)} p:empty{display:none}
+      .other{flex:1 0 100%;display:grid;gap:7px}
+      .other [hidden]{display:none!important}
+      .other-pick{display:flex;gap:6px;align-items:center}
+      .other-pick input{flex:1;min-width:0;box-sizing:border-box;min-height:34px;border:1px solid var(--yt-spec-10-percent-layer,#888);
+        border-radius:7px;padding:4px 8px;background:var(--yt-spec-base-background,#fff);color:inherit;font:inherit}
+      .other-title{overflow-wrap:anywhere;color:var(--yt-spec-text-secondary,#555)}
+      .other-offset{grid-template-columns:58px 26px minmax(0,1fr) 26px 7ch}
+      @media(pointer:coarse){.other-pick input{min-height:44px}.other-offset{grid-template-columns:44px 40px minmax(0,1fr) 40px 7ch}}
     `;
     const section = document.createElement('section');
     section.setAttribute('aria-label', ui('Стереодоріжки YouTube'));
@@ -465,6 +482,71 @@
     const pair = document.createElement('div');
     pair.className = 'language-pair';
     pair.append(channelBlocks[0], swap, channelBlocks[1]);
+    // The second track can come from another YouTube video: a pasted link, with an
+    // offset between the two videos (the link's time code to start with).
+    const other = document.createElement('div');
+    other.className = 'other captions';
+    const otherLabel = document.createElement('label');
+    const otherCaption = document.createElement('span');
+    otherCaption.textContent = ui('Друга доріжка з іншого відео YouTube');
+    const otherPick = document.createElement('div');
+    otherPick.className = 'other-pick';
+    const otherInput = document.createElement('input');
+    Object.assign(otherInput, {type: 'url', className: 'other-video', placeholder: ui('Посилання на відео YouTube'),
+      autocomplete: 'off', spellcheck: false});
+    otherInput.setAttribute('aria-label', otherCaption.textContent);
+    const otherApply = document.createElement('button');
+    otherApply.type = 'button';
+    otherApply.className = 'other-video-apply';
+    otherApply.textContent = ui('Вибрати');
+    const otherClear = document.createElement('button');
+    otherClear.type = 'button';
+    otherClear.className = 'other-video-clear';
+    otherClear.textContent = '✕';
+    otherClear.title = ui('Прибрати інше відео');
+    otherClear.setAttribute('aria-label', otherClear.title);
+    otherClear.hidden = true;
+    otherPick.append(otherInput, otherApply, otherClear);
+    otherLabel.append(otherCaption);
+    const otherTitle = document.createElement('span');
+    otherTitle.className = 'other-title';
+    otherTitle.hidden = true;
+    const offset = adjustment(t => t('Зсув іншого відео, с'), '⏱', -120, 120, 0.5, 0, 's', value => {
+      if (panel.external) panel.external.offset = value;
+    });
+    offset.row.classList.add('other-offset');
+    offset.row.hidden = true;
+    other.append(otherLabel, otherPick, otherTitle, offset.row);
+    function chooseOther() {
+      const link = parseVideoLink(otherInput.value);
+      if (!link) {
+        briefNotice(panel.status, ui('Це не посилання на відео YouTube.'));
+        return;
+      }
+      notice(panel.status, '');
+      setExternal(panel, link);
+    }
+    otherApply.addEventListener('click', chooseOther);
+    otherInput.addEventListener('keydown', event => {
+      if (event.key === 'Enter') chooseOther();
+    });
+    otherClear.addEventListener('click', () => {
+      otherInput.value = '';
+      setExternal(panel, null);
+    });
+    function showExternal() {
+      const external = panel.external;
+      otherClear.hidden = offset.row.hidden = !external;
+      otherTitle.hidden = !external;
+      // Priority lists choose among this video's tracks only.
+      edButtons[1].hidden = Boolean(external);
+      otherTitle.textContent = external ? '▶ ' + (panel.externalTitle || external.id) : '';
+      if (!external) return;
+      const reach = Math.max(120, Math.ceil(Math.abs(external.offset)));
+      offset.slider.min = -reach;
+      offset.slider.max = reach;
+      offset.display(external.offset);
+    }
     const ukButton = document.createElement('button');
     ukButton.type = 'button';
     ukButton.hidden = true;
@@ -705,7 +787,7 @@
     globals.append(master.row, speed.row);
     const adHint = document.createElement('p');
     adHint.setAttribute('role', 'status');
-    controls.append(pair, globals, button, mute, showPlayer, captions, dual, mp3);
+    controls.append(pair, other, globals, button, mute, showPlayer, captions, dual, mp3);
     const status = document.createElement('p');
     status.setAttribute('role', 'status');
     header.append(heading, ukButton, brand);
@@ -732,7 +814,7 @@
     speaker.addEventListener('click', toggleMute);
     mute.addEventListener('click', toggleMute);
     refreshLabels.push(labelNextRate, speed.relabel, master.relabel);
-    panel = { refreshLabels, channelAdjustments, host, section, speaker, displayMute, brand, enabled: preferences.panelEnabled, speed, master, adHint, ukButton, ukrainianSubtitles: preferences.ukrainianSubtitles, swapped: false, modes, edButtons, heading, channelLabels, selects, volumes, inputs, button, mute, showPlayer, captions, subtitles, rows, status, signature: '' };
+    panel = { refreshLabels, channelAdjustments, host, section, speaker, displayMute, brand, enabled: preferences.panelEnabled, speed, master, adHint, ukButton, ukrainianSubtitles: preferences.ukrainianSubtitles, swapped: false, external: null, showExternal, modes, edButtons, heading, channelLabels, selects, volumes, inputs, button, mute, showPlayer, captions, subtitles, rows, status, signature: '' };
     brand.addEventListener('click', () => {
       if (!preferencesReady || page?.panel !== panel) return;
       const enabled = !panel.enabled;
@@ -755,6 +837,7 @@
         }
       } else start(selects.map(select => select.value));
     });
+    refreshLabels.push(offset.relabel);
     for (const select of selects) select.addEventListener('change', () => {
       notice(panel.status, '');
       select.dataset.userSelected = 'true';
@@ -787,6 +870,23 @@
     panel.captionKey = '';
     clearLiveCaptions(panel);
     if (held && held.paused && !held.ended) void held.play().catch(() => {});
+  }
+
+  // Use another video (link: {id, start}) or, with null, this video again for the second track.
+  function setExternal(panel, link) {
+    const held = session?.startupHold;
+    const running = Boolean(session);
+    stop();
+    panel.external = link ? { id: link.id, offset: link.start } : null;
+    panel.externalTracks = null;
+    panel.externalTitle = '';
+    delete panel.selects[1].dataset.userSelected;
+    panel.showExternal();
+    panel.signature = '';
+    refreshPanel(document.querySelector('#movie_player'));
+    if (!link && !running) return;
+    page.stereoAttempted = true;
+    if (start(panel.selects.map(select => select.value)) && held) session.startupHold = true;
   }
 
   function rankedTrack(list, codes) {
@@ -822,7 +922,8 @@
     if (list.length < 2) return;
     const choices = defaultTracks(list, panel.initialTrack, panel.primaryLanguage, panel.modes);
     let changed = false;
-    for (const i of indices) {
+    // The track of another video is the user's own choice.
+    for (const i of indices.filter(index => !(index === 1 && panel.external))) {
       const select = panel.selects[i];
       if (select.value === choices[i].id) continue;
       select.value = choices[i].id;
@@ -1200,7 +1301,7 @@
   function renderSubtitles(panel, player) {
     if (!player) return;
     const audio = panel.availableAudio ?? [];
-    const selected = audio.length > 1 ? panel.selects.map(select => select.value) : [];
+    const selected = audio.length > 1 ? panel.selects.map(select => select.value === ANY ? '' : select.value) : [];
     const video = player.querySelector('video.html5-main-video');
     const response = [player.getPlayerResponse?.(), window.ytInitialPlayerResponse]
       .find(item => item?.videoDetails?.videoId === page.id && item.captions?.playerCaptionsTracklistRenderer);
@@ -1361,8 +1462,9 @@
     const details = player?.getPlayerResponse?.()?.videoDetails;
     panel.primaryLanguage = details?.defaultAudioLanguage || player?.getVideoData?.()?.default_audio_language;
     const signature = JSON.stringify([panel.primaryLanguage, list.map(({ id, label, original }) => [id, label, original])]);
-    panel.host.classList.toggle('captions-only', list.length < 2 && !session);
-    if (list.length < 2 && !session) {
+    const external = panel.external;
+    panel.host.classList.toggle('captions-only', list.length < 2 && !session && !external);
+    if (list.length < 2 && !session && !external) {
       panel.button.disabled = true;
       // The mobile player loads its media, and with it the audio tracks, only after the
       // first tap on play, so say that rather than leave a silently disabled button.
@@ -1376,12 +1478,11 @@
       return;
     }
     panel.host.hidden = false;
-    if (list.length < 2 || signature === panel.signature) return;
-    panel.signature = signature;
+    const externalSignature = external ? JSON.stringify([external.id, (panel.externalTracks ?? []).map(track => track.id)]) : '';
+    if ((list.length < 2 && !external) || signature + externalSignature === panel.signature) return;
+    panel.signature = signature + externalSignature;
     const [left, right] = defaultTracks(list, panel.initialTrack, panel.primaryLanguage, panel.modes);
-    panel.selects.forEach((select, index) => {
-      const selected = select.value;
-      select.replaceChildren(...list.map(({ id, language, label }) => {
+    const option = ({ id, language, label }) => {
         try {
           const name = languageName(language, languages, preferences.interfacePack);
           const englishName = languageName(language, englishNames);
@@ -1391,9 +1492,25 @@
           if (label !== nameWithVariant && label !== englishWithVariant && label !== id) names.push(label);
           return new Option([...new Set(names)].join(' / '), id);
         } catch { return new Option(label, id); }
-      }));
-      select.value = (session || select.dataset.userSelected) && list.some(track => track.id === selected)
-        ? selected : [left.id, right.id][index];
+    };
+    panel.selects.forEach((select, index) => {
+      const selected = select.value;
+      let options, fallback;
+      if (index === 1 && external) {
+        // The other video's tracks are known once its hidden player has loaded them.
+        const others = panel.externalTracks ?? [];
+        options = [new Option(ui('Доріжка іншого відео'), ANY), ...others.map(option)];
+        fallback = ANY;
+      } else if (list.length) {
+        options = list.map(option);
+        fallback = [left, right][index]?.id;
+      } else {
+        options = [new Option(ui('Звук цього відео'), ANY)];
+        fallback = ANY;
+      }
+      select.replaceChildren(...options);
+      select.value = (session || select.dataset.userSelected) && options.some(item => item.value === selected)
+        ? selected : fallback;
       select.disabled = false;
     });
     panel.button.disabled = false;
@@ -1550,6 +1667,7 @@
     const running = {
       panel, context, selected, mainIndex: 0, mainPlayer: player, mainVideo: video,
       route, originalTrack: currentTrack(player),
+      external: panel.external,
       merger,
       channels: panel.inputs.map((side, index) => gainChannel(context, merger, panel.swapped ? 1 - index : index, side)),
       deadline: performance.now() + sourceTimeout,
@@ -1577,7 +1695,7 @@
     void context.resume().catch(() => {
       if (session === running) stop(ui('Chrome заблокував відтворення звуку.'));
     });
-    if (selected[0] !== selected[1]) loadFrame(running, firstMode());
+    if (selected[0] !== selected[1] || running.external) loadFrame(running, firstMode());
     return true;
   }
 
@@ -1600,6 +1718,15 @@
     return location.hostname === 'm.youtube.com' ? 'embed' : 'watch';
   }
 
+  // The video in the hidden player: this one, or another video the user chose.
+  function sourceId(running) {
+    return running.external?.id ?? page.id;
+  }
+
+  function externalOffset(running) {
+    return running.external?.offset ?? 0;
+  }
+
   function loadFrame(running, mode) {
     running.frame?.remove();
     running.otherAd = false;
@@ -1609,10 +1736,11 @@
     running.adProgress = null;
     running.deadline = performance.now() + sourceTimeout;
     const frame = document.createElement('iframe');
+    const id = sourceId(running);
     const url = mode === 'embed'
-      ? new URL('/embed/' + encodeURIComponent(page.id), location.origin)
+      ? new URL('/embed/' + encodeURIComponent(id), location.origin)
       : new URL('/watch', location.origin);
-    if (mode === 'watch') url.searchParams.set('v', page.id);
+    if (mode === 'watch') url.searchParams.set('v', id);
     else {
       url.searchParams.set('playsinline', '1');
     }
@@ -1758,7 +1886,7 @@
       running.panel.status.textContent = ui('Шукаємо другу доріжку в програвачі YouTube…');
       return;
     }
-    if (running.mode === 'watch') {
+    if (running.mode === 'watch' && !running.external) {
       const audio = document.createElement('audio');
       const { otherId } = channelAssignments(running.selected, running.mainIndex);
       const url = directAudioUrl(running.mainPlayer, page.id, otherId, audio,
@@ -1780,7 +1908,7 @@
         return;
       }
     }
-    if (running.mainIndex === 0) {
+    if (running.mainIndex === 0 && !running.external) {
       releaseDirectAudio(running);
       running.audio = null;
       running.mainIndex = 1;
@@ -1795,6 +1923,10 @@
     const details = `${location.host}; main ${tracks(running.mainPlayer).map(track => track.id).join('+') || '-'}; ` +
       `want ${running.selected.join(' + ')}; ${running.attempts.join(' | ')}`;
     console.info('[Bilingual Listening] no second source:', details);
+    if (running.external) {
+      stop(ui('Не вдалося відкрити інше відео.') + ' [' + sourceId(running) + '; ' + running.attempts.join(' | ') + ']', true);
+      return;
+    }
     stop(ui('YouTube не надав джерела для одночасного відтворення цієї пари доріжок.') + ' [' + details + ']', true);
   }
 
@@ -1811,9 +1943,17 @@
     if (other.readyState >= 1 && !other.seeking) other.currentTime = time;
   }
 
-  function align(main, other, state, now) {
+  function mediaDuration(media) {
+    return Number.isFinite(media.duration) && media.duration > 0 ? media.duration : Infinity;
+  }
+
+  // Keeps the other element at the main time plus offset (another video can be shifted).
+  // While that time falls before the start or after the end of the other video, the other
+  // element waits silently (state.outside) and counts as aligned.
+  function align(main, other, state, now, offset = 0) {
     if (main.paused || main.ended || main.seeking || main.readyState < 2) {
       state.locked = false;
+      state.outside = '';
       other.pause();
       return false;
     }
@@ -1822,23 +1962,35 @@
       state.locked = false;
       state.nextSeek = 0;
     }
-    if (other.ended && !main.ended && main.currentTime < other.currentTime - 0.5) {
+    const target = main.currentTime + offset;
+    state.outside = target < 0 ? 'before' : other.readyState >= 1 && target >= mediaDuration(other) - 0.05 ? 'after' : '';
+    if (state.outside) {
+      state.locked = false;
+      if (!other.paused) other.pause();
+      if (state.outside === 'before' && other.readyState >= 1 && !other.seeking && other.currentTime > 0.3 &&
+          now >= (state.nextSeek ?? 0)) {
+        seekOther(other, 0);
+        state.nextSeek = now + 900;
+      }
+      return true;
+    }
+    if (other.ended && !main.ended && target < other.currentTime - 0.5) {
       // The main video was restarted or rewound after the helper reached the end.
       if (now >= (state.nextSeek ?? 0)) {
-        seekOther(other, main.currentTime);
+        seekOther(other, target);
         state.nextSeek = now + 900;
       }
       return false;
     }
     if (other.readyState < 1 || other.seeking) return false;
 
-    const drift = main.currentTime - other.currentTime;
+    const drift = target - other.currentTime;
     const distance = Math.abs(drift);
     const hardSeek = state.locked ? 0.85 : 0.45;
     if (distance > hardSeek) {
       state.locked = false;
       if (now >= state.nextSeek) {
-        seekOther(other, main.currentTime);
+        seekOther(other, target);
         other.playbackRate = main.playbackRate;
         state.nextSeek = now + 900;
       }
@@ -1893,7 +2045,7 @@
     const other = running.otherVideo;
     if (other && !running.otherAd) {
       other.pause();
-      seekOther(other, main.currentTime);
+      seekOther(other, Math.max(0, main.currentTime + externalOffset(running)));
     }
     return true;
   }
@@ -1941,7 +2093,7 @@
     if (prepareReplay(running, performance.now()) && frame) {
       const helper = frame.contentDocument?.querySelector('#movie_player');
       const helperId = helper?.getVideoData?.()?.video_id;
-      if (helperId && helperId !== page.id) {
+      if (helperId && helperId !== sourceId(running)) {
         loadFrame(running, running.mode);
         return;
       }
@@ -2004,11 +2156,15 @@
     const { mainId, otherId, otherIndex } = channelAssignments(selected, running.mainIndex);
     const mainChannel = channels[running.mainIndex];
     const otherChannel = channels[otherIndex];
-    const needsSecond = mainId !== otherId;
+    const needsSecond = mainId !== otherId || Boolean(running.external);
     const otherVideo = needsSecond
       ? running.audio ?? otherPlayer?.querySelector('video.html5-main-video')
       : mainVideo;
-    const otherTrack = matchingTrack(otherPlayer, otherId);
+    // The default track of another video is ready once its player has loaded media.
+    const otherTrack = otherId === ANY
+      ? (otherPlayer && !helperIdle(otherPlayer) && !helperError(otherPlayer) ? { id: ANY } : null)
+      : matchingTrack(otherPlayer, otherId);
+    if (running.external && otherPlayer) describeExternal(running, otherPlayer);
     if (running.revealedForStart && !otherAd && !helperIdle(otherPlayer)) {
       running.revealedForStart = false;
       running.idleSince = null;
@@ -2023,8 +2179,8 @@
     if (!otherVideo || !sourceReady || otherAd) {
       // A pause or seek can zero both gains before the helper finishes its ad.
       if (running.active) {
-        if (currentTrack(mainPlayer) !== mainId) setTrack(mainPlayer, mainId);
-        const mainReady = currentTrack(mainPlayer) === mainId && captureForMix(running, mainChannel, mainVideo);
+        if (!onTrack(mainPlayer, mainId)) setTrack(mainPlayer, mainId);
+        const mainReady = onTrack(mainPlayer, mainId) && captureForMix(running, mainChannel, mainVideo);
         running.route.passthrough.gain.value = 0;
         mainChannel.gain.gain.value = mainReady && !playerMuted(mainPlayer, mainVideo) && !mainVideo.paused &&
           !mainVideo.seeking && mainVideo.readyState >= 2
@@ -2086,14 +2242,13 @@
       running.configured = true;
     }
 
-    const mainSelected = currentTrack(mainPlayer) === mainId;
-    const otherSelected = !needsSecond || Boolean(running.audio) ||
-      currentTrack(otherPlayer) === otherTrack.id;
+    const mainSelected = onTrack(mainPlayer, mainId);
+    const otherSelected = !needsSecond || Boolean(running.audio) || onTrack(otherPlayer, otherTrack.id);
     if (!mainSelected) setTrack(mainPlayer, mainId);
     if (!otherSelected) setTrack(otherPlayer, otherTrack.id);
     if (running.startupHold) {
       panel.status.textContent = ui('Початкова пауза. Завантажуємо обидві аудіодоріжки…');
-      if (!mainSelected || !otherSelected || !prepareStartup(mainVideo, otherVideo)) {
+      if (!mainSelected || !otherSelected || !prepareStartup(mainVideo, otherVideo, externalOffset(running))) {
         if (online && performance.now() > running.deadline) {
           if (needsSecond) nextSource(running);
           else stop(ui('Не вдалося підготувати звук. Відео на паузі.'));
@@ -2121,9 +2276,12 @@
       running.deadline = performance.now() + sourceTimeout;
       return;
     }
-    const aligned = !needsSecond || align(mainVideo, otherVideo, running.sync, performance.now());
+    const aligned = !needsSecond || align(mainVideo, otherVideo, running.sync, performance.now(), externalOffset(running));
     const mainReady = captureForMix(running, mainChannel, mainVideo);
-    const otherReady = !otherAd && captureForMix(running, otherChannel, otherVideo);
+    // A paused element may give no audio to capture (Firefox): one that waits outside the
+    // other video's time span is silent anyway.
+    const outside = needsSecond && running.sync.outside;
+    const otherReady = !otherAd && (captureForMix(running, otherChannel, otherVideo) || Boolean(outside));
 
     if (!running.active && mainSelected && otherSelected && mainReady && otherReady && aligned) {
       running.active = true;
@@ -2142,22 +2300,43 @@
     const level = masterVolume(mainPlayer, mainVideo);
     const audible = !playerMuted(mainPlayer, mainVideo);
     mainChannel.gain.gain.value = playing && audible && mainSelected && mainReady ? channelVolume(panel, running.mainIndex, 1) : 0;
-    otherChannel.gain.gain.value = playing && audible && otherSelected && aligned && otherReady ? channelVolume(panel, otherIndex, needsSecond ? level : 1) : 0;
+    otherChannel.gain.gain.value = playing && audible && otherSelected && aligned && otherReady && !outside ? channelVolume(panel, otherIndex, needsSecond ? level : 1) : 0;
     panel.status.textContent = waiting || (stereoReady
-      ? ''
+      ? (outside === 'before' ? ui('Інше відео ще не почалося.') : outside === 'after' ? ui('Інше відео вже закінчилося.') : '')
       : ui('Очікуємо завантаження та синхронізації доріжок…'));
   }
 
-  function prepareStartup(main, other) {
+  function prepareStartup(main, other, offset = 0) {
+    let outside = false;
     if (other !== main) {
       if (!other.paused) other.pause();
       if (other.readyState < 1 || other.seeking) return false;
-      if (Math.abs(main.currentTime - other.currentTime) > 0.12) {
-        other.currentTime = main.currentTime;
+      const wanted = main.currentTime + offset;
+      const target = Math.min(Math.max(wanted, 0), mediaDuration(other));
+      outside = target !== wanted;
+      if (Math.abs(target - other.currentTime) > 0.12) {
+        other.currentTime = target;
         return false;
       }
     }
-    return !main.seeking && main.readyState >= 3 && other.readyState >= 3;
+    return !main.seeking && main.readyState >= 3 && (other.readyState >= 3 || outside);
+  }
+
+  // Lists the other video's tracks in the right channel and names the video.
+  function describeExternal(running, helper) {
+    let data;
+    try { data = helper.getVideoData?.(); } catch { return; }
+    if (data?.video_id !== running.external.id) return;
+    const panel = running.panel;
+    const list = tracks(helper);
+    if (list.length && list.map(track => track.id).join() !== (panel.externalTracks ?? []).map(track => track.id).join()) {
+      // The next refresh of the panel lists them (its signature includes them).
+      panel.externalTracks = list;
+    }
+    if (data.title && data.title !== panel.externalTitle) {
+      panel.externalTitle = data.title;
+      panel.showExternal();
+    }
   }
 
   function autoStartStereo(currentPage, player, begin) {
