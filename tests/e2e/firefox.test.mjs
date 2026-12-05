@@ -26,7 +26,8 @@ before(async () => {
   stub = await startStub(Number(process.env.STUB_PORT || 443));
   downloads = mkdtempSync(join(tmpdir(), 'bl-downloads-'));
   const options = new firefox.Options()
-    .addArguments('-headless')
+    // System access lets the test open moz-extension:// pages, which plain WebDriver navigation refuses.
+    .addArguments('-headless', '-remote-allow-system-access')
     .setAcceptInsecureCerts(true)
     .enableBidi()
     .setPreference('network.dns.localDomains', 'www.youtube.com')
@@ -50,8 +51,18 @@ after(async () => {
   if (downloads) rmSync(downloads, { recursive: true, force: true });
 });
 
+async function openExtensionPage(url) {
+  await driver.setContext(firefox.Context.CHROME);
+  try {
+    await driver.executeScript('openTrustedLinkIn(arguments[0], "current")', url);
+  } finally {
+    await driver.setContext(firefox.Context.CONTENT);
+  }
+  await driver.wait(async () => (await driver.getCurrentUrl()) === url, 10000);
+}
+
 test('the settings page lists language profiles', async () => {
-  await driver.get(OPTIONS);
+  await openExtensionPage(OPTIONS);
   const family = await driver.findElement(By.id('languageProfile'));
   await driver.wait(until.elementIsEnabled(family), 15000);
   const count = await driver.executeScript('return document.querySelectorAll("#languageProfile option").length');
@@ -64,7 +75,7 @@ test('the panel appears on a YouTube watch page', async () => {
 });
 
 test('without a folder picker MP3 and SRT are downloaded with the same name', async () => {
-  await driver.get(OPTIONS);
+  await openExtensionPage(OPTIONS);
   await driver.wait(until.elementIsEnabled(await driver.findElement(By.id('languageProfile'))), 15000);
   await driver.executeAsyncScript('chrome.storage.local.set({panelEnabled: true, autoStereo: false}).then(arguments[0])');
   await driver.get(WATCH_URL);
