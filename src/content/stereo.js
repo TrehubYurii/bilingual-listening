@@ -1576,7 +1576,7 @@
     void context.resume().catch(() => {
       if (session === running) stop(ui('Chrome заблокував відтворення звуку.'));
     });
-    if (selected[0] !== selected[1]) loadFrame(running, 'embed');
+    if (selected[0] !== selected[1]) loadFrame(running, firstMode());
     return true;
   }
 
@@ -1590,6 +1590,13 @@
     frame.style.cssText = visible
       ? 'display:block;width:100%;height:360px;margin-top:8px;border:0'
       : 'position:fixed;left:-10000px;top:0;width:240px;height:200px;pointer-events:none;border:0';
+  }
+
+  // YouTube refuses an /embed player framed in a www.youtube.com page (error 152), so
+  // the desktop site plays the second track in a hidden watch page. On m.youtube.com
+  // the embed opens the mobile watch page itself and starts more readily.
+  function firstMode() {
+    return location.hostname === 'm.youtube.com' ? 'embed' : 'watch';
   }
 
   function loadFrame(running, mode) {
@@ -1780,7 +1787,7 @@
       running.active = false;
       if (running.route) running.route.passthrough.gain.value = 1;
       running.channels.forEach(channel => { channel.gain.gain.value = 0; });
-      loadFrame(running, 'embed');
+      loadFrame(running, firstMode());
       running.panel.status.textContent = ui('Пробуємо інший спосіб підключити вибрані доріжки…');
       return;
     }

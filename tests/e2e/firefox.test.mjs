@@ -114,7 +114,7 @@ test('stereo plays the second track in a hidden player', async () => {
   await driver.get(WATCH_URL);
   await driver.wait(until.elementLocated(By.css('[data-bl-panel]')), 15000);
   await driver.executeAsyncScript('document.querySelector("video").play().then(arguments[0], arguments[0])');
-  const other = 'return document.querySelector(\'iframe[src*="/embed/"]\')?.contentDocument?.querySelector("#movie_player")?.getAudioTrack?.()?.id ?? null';
+  const other = 'return document.querySelector(\'iframe[src*="/watch"]\')?.contentDocument?.querySelector("#movie_player")?.getAudioTrack?.()?.id ?? null';
   await driver.wait(async () => (await driver.executeScript(other)) === 'uk.3', 20000).catch(async () => {
     const status = await driver.executeScript('return [...document.querySelector("[data-bl-panel]").shadowRoot.querySelectorAll("button, [role=status]")].map(n => n.textContent).join(" | ")');
     assert.fail('stereo did not connect: ' + status);

@@ -2,7 +2,7 @@
 import { after, afterEach, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { launch, pageSettings } from './chromium.mjs';
-import { WATCH_URL } from './youtube-stub.mjs';
+import { MOBILE_WATCH_URL, WATCH_URL } from './youtube-stub.mjs';
 
 let browser;
 before(async () => { browser = await launch(); });
@@ -121,7 +121,7 @@ test('stereo plays the second track in a hidden player and can be swapped and tu
   await page.evaluate(() => document.querySelector('video').play());
   const panel = '[data-bl-panel] ';
   const state = () => page.evaluate(() => {
-    const frame = document.querySelector('iframe[src*="/embed/"]');
+    const frame = document.querySelector('iframe[src*="/watch"]');
     return {
       main: document.querySelector('#movie_player').getAudioTrack().id,
       other: frame?.contentDocument?.querySelector('#movie_player')?.getAudioTrack?.()?.id ?? null,
@@ -129,8 +129,10 @@ test('stereo plays the second track in a hidden player and can be swapped and tu
     };
   });
   await page.locator(panel + 'button', { hasText: 'Enable stereo' }).click();
-  await page.waitForFunction(() => document.querySelector('iframe[src*="/embed/"]')?.contentDocument?.querySelector('#movie_player')?.getAudioTrack?.()?.id === 'uk.3');
+  await page.waitForFunction(() => document.querySelector('iframe[src*="/watch"]')?.contentDocument?.querySelector('#movie_player')?.getAudioTrack?.()?.id === 'uk.3');
   assert.deepEqual(await state(), { main: 'en.4', other: 'uk.3', hidden: 'true' }, 'English on the left, Ukrainian in the hidden player');
+  // YouTube refuses an embedded player inside a www.youtube.com page (error 152).
+  assert.equal(await page.locator('iframe[src*="/embed/"]').count(), 0, 'the desktop site uses a watch page, not an embed');
   await page.locator(panel + 'button', { hasText: 'Disable stereo' }).waitFor();
 
   const swap = page.locator(panel + 'button.swap');
@@ -140,7 +142,7 @@ test('stereo plays the second track in a hidden player and can be swapped and tu
   assert.equal(await swap.getAttribute('aria-pressed'), 'false');
 
   await page.locator(panel + 'button', { hasText: 'Disable stereo' }).click();
-  await page.waitForFunction(() => !document.querySelector('iframe[src*="/embed/"]'));
+  await page.waitForFunction(() => !document.querySelector('iframe[src*="/watch"]'));
   await page.locator(panel + 'button', { hasText: 'Enable stereo' }).waitFor();
   assert.deepEqual(errors, []);
   await page.close();
@@ -165,12 +167,13 @@ test('MP3 recording takes the stereo mix while stereo is on', async () => {
   await page.close();
 });
 
-test('when the owner disabled embedding, the second track comes from a hidden watch page', async () => {
+test('on the mobile site a refused embed is left at once for a hidden watch page', async () => {
   await browser.storage({ panelEnabled: true, autoStereo: false });
   const page = await browser.page();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto(WATCH_URL + '&noembed=1');
+  // m.youtube.com starts with the embedded player; here YouTube refuses it (error 152).
+  await page.goto(MOBILE_WATCH_URL + '&noembed=1');
   await page.locator('[data-bl-panel]').waitFor({ state: 'attached', timeout: 15000 });
   await page.evaluate(() => document.querySelector('video').play());
   await page.locator('[data-bl-panel] button:enabled', { hasText: 'Enable stereo' }).click();
