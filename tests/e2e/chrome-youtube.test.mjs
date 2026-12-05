@@ -186,3 +186,27 @@ test('on the mobile site a refused embed is left at once for a hidden watch page
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test('without Premium: after an ad in the hidden watch page, both tracks play in sync', async () => {
+  await browser.storage({ panelEnabled: true, autoStereo: false });
+  const page = await browser.page();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(WATCH_URL + '&ad=1');
+  await page.locator('[data-bl-panel]').waitFor({ state: 'attached', timeout: 15000 });
+  await page.evaluate(() => document.querySelector('video').play());
+  await page.locator('[data-bl-panel] button:enabled', { hasText: 'Enable stereo' }).click();
+  await page.waitForFunction(() => /An ad is playing in the second player/.test(
+    document.querySelector('[data-bl-panel]').shadowRoot.textContent));
+  assert.equal(await page.locator('iframe[src*="/watch"]').getAttribute('aria-hidden'), 'false', 'the ad is shown so that it can be skipped');
+  await page.waitForFunction(() => {
+    const helper = document.querySelector('iframe[src*="/watch"]')?.contentDocument?.querySelector('video');
+    const main = document.querySelector('video');
+    return helper && !helper.closest('.ad-showing') && !main.paused && !helper.paused &&
+      main.currentTime > 1 && Math.abs(main.currentTime - helper.currentTime) < 0.5 &&
+      document.querySelector('[data-bl-panel]').shadowRoot.querySelector('p[role=status]').textContent === '';
+  }, null, { timeout: 30000 });
+  assert.equal(await page.locator('iframe[src*="/watch"]').getAttribute('aria-hidden'), 'true', 'hidden again after the ad');
+  assert.deepEqual(errors, []);
+  await page.close();
+});

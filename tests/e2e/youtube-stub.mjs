@@ -35,6 +35,17 @@ if (refused) {
   error.textContent = 'Video unavailable. Error code: 152 - 4';
   player.append(error);
 }
+// "ad=1": the hidden helper first plays a 3-second ad, then the video from its start.
+if (window !== top && top.location.search.includes('ad=1')) {
+  player.classList.add('ad-showing');
+  const end = () => {
+    if (video.currentTime < 3) return;
+    video.removeEventListener('timeupdate', end);
+    player.classList.remove('ad-showing');
+    video.currentTime = 0;
+  };
+  video.addEventListener('timeupdate', end);
+}
 Object.assign(player, {
   getAvailableAudioTracks: () => cued || refused ? [] : tracks, getAudioTrack: () => current, setAudioTrack: track => { current = track; },
   getPlayerState: () => refused ? -1 : cued ? 5 : video.paused ? 2 : 1,

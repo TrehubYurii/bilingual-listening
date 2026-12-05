@@ -150,7 +150,7 @@ test('a hidden player that waits for a tap is started by the next tap on the pag
   await page.close();
 });
 
-test('stereo starts when, as in Firefox, a paused element gives no audio to capture', async () => {
+for (const ad of [false, true]) test(`stereo starts when, as in Firefox, a paused element gives no audio to capture${ad ? ', after an ad in the second player' : ''}`, async () => {
   await browser.storage({ panelEnabled: true, autoStereo: false });
   const page = await browser.page();
   await page.addInitScript(() => {
@@ -170,15 +170,21 @@ test('stereo starts when, as in Firefox, a paused element gives no audio to capt
   });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto(MOBILE_WATCH_URL);
+  await page.goto(MOBILE_WATCH_URL + (ad ? '&ad=1' : ''));
   await page.locator('[data-bl-panel]').waitFor({ state: 'attached', timeout: 15000 });
   await page.evaluate(() => document.querySelector('video').play());
   await page.locator('[data-bl-panel] button:enabled', { hasText: 'Enable stereo' }).tap();
+  if (ad) {
+    await page.waitForFunction(() => /An ad is playing in the second player/.test(
+      document.querySelector('[data-bl-panel]').shadowRoot.textContent));
+  }
   await page.waitForFunction(() => {
     const status = document.querySelector('[data-bl-panel]').shadowRoot.querySelector('p[role=status]').textContent;
     const helper = document.querySelector('iframe[src*="/embed/"]')?.contentDocument?.querySelector('video');
-    return status === '' && !document.querySelector('video').paused && helper && !helper.paused;
-  }, null, { timeout: 20000 });
+    const main = document.querySelector('video');
+    return status === '' && !main.paused && helper && !helper.paused && !helper.closest('.ad-showing') &&
+      main.currentTime > 1 && Math.abs(main.currentTime - helper.currentTime) < 0.5;
+  }, null, { timeout: 30000 });
   assert.match(await page.locator('[data-bl-panel] button', { hasText: /stereo/ }).first().textContent(), /Disable stereo/);
   assert.deepEqual(errors, []);
   await page.close();
