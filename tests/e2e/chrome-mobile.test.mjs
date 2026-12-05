@@ -200,8 +200,11 @@ test('subtitles work on the mobile player, also when YouTube requires its token'
   await captions.waitFor();
   assert.equal(await captions.getAttribute('aria-pressed'), 'false');
   await captions.tap();
-  await page.waitForFunction(() => document.querySelector('#movie_player').getOption('captions', 'track')?.languageCode);
+  await page.waitForFunction(() => document.querySelector('#movie_player').isSubtitlesOn());
   assert.equal(await captions.getAttribute('aria-pressed'), 'true', 'the panel follows the player');
+  await captions.tap();
+  await page.waitForFunction(() => !document.querySelector('#movie_player').isSubtitlesOn());
+  assert.equal(await captions.getAttribute('aria-pressed'), 'false', 'off again, although the player still names a default track');
 
   // The subtitle file saved next to the MP3 is read with the player's token.
   const button = page.locator('[data-bl-panel] #bl-export-mp3');

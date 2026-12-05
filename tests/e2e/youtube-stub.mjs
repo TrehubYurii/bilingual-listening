@@ -63,7 +63,10 @@ Object.assign(player, {
     {baseUrl: '/api/timedtext?v=${VIDEO_ID}&lang=en', languageCode: 'en'},
     {baseUrl: '/api/timedtext?v=${VIDEO_ID}&lang=uk', languageCode: 'uk'}]}}}),
   isMuted: () => false, getVolume: () => 100, setVolume() {},
-  getOption: (module, option) => module === 'captions' && option === 'track' ? captionTrack : null,
+  // Like the mobile player, it reports a default (unservable) track while captions are off.
+  getOption: (module, option) => module === 'captions' && option === 'track'
+    ? captionTrack ?? {languageCode: 'en', kind: 'asr', is_servable: false} : null,
+  isSubtitlesOn: () => Boolean(captionTrack),
   setOption(module, option, value) {
     if (module !== 'captions' || option !== 'track') return;
     captionTrack = value?.languageCode ? value : null;
