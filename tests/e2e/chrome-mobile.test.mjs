@@ -64,6 +64,29 @@ test('the expanded panel fits the phone screen and has finger-sized controls', a
   await page.close();
 });
 
+test('on a phone no icon in the volume and speed rows covers a button', async () => {
+  await browser.storage({ panelEnabled: true, autoStereo: false });
+  const { page } = await watch();
+  await page.locator('[data-bl-panel] .brand:enabled').waitFor();
+  const overlaps = await page.evaluate(() => {
+    const root = document.querySelector('[data-bl-panel]').shadowRoot;
+    const boxes = row => [...row.querySelectorAll('.adjustment-prefix>*, :scope>button, :scope>input, :scope>output')]
+      .map(element => [element.textContent.trim() || element.tagName.toLowerCase(), element.getBoundingClientRect()])
+      .filter(([, box]) => box.width > 0);
+    const found = [];
+    for (const row of root.querySelectorAll('.volume')) {
+      const items = boxes(row);
+      for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+        const [[a, p], [b, q]] = [items[i], items[j]];
+        if (p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1) found.push(`${a} / ${b} in .${row.className.replace(/ /g, '.')}`);
+      }
+    }
+    return found;
+  });
+  assert.deepEqual(overlaps, []);
+  await page.close();
+});
+
 test('stereo and MP3 + SRT saving work by touch on the mobile site', async () => {
   await browser.storage({ panelEnabled: true, autoStereo: false });
   const { page, errors } = await watch();

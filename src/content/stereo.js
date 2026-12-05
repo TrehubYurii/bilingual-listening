@@ -304,6 +304,7 @@
         section :is(select,button){min-height:44px}
         .pick button,.volume button{min-height:40px;min-width:40px;font-size:16px}
         .volume{grid-template-columns:44px 40px minmax(0,1fr) 40px 5ch}
+        .playback .volume{grid-template-columns:72px 40px minmax(0,1fr) 40px 5ch}
         .volume input{height:32px}
         .controls{gap:8px}
         .controls>button{flex:1 1 calc(50% - 8px)}

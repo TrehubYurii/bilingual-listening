@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 
 ## 3.10.2
 - When an ad blocker blocks YouTube's own requests, the panel is not shown; instead it asks to turn the blocker off for youtube.com (with a "Check again" button). / Якщо блокувальник реклами блокує запити самого YouTube, панель не показується; натомість з'являється прохання вимкнути його для youtube.com (з кнопкою «Перевірити ще раз»).
+- Phone: the stopwatch icon in the speed row no longer covers the "−" button. / Телефон: значок секундоміра в рядку швидкості більше не налазить на кнопку «−».
 - Release: waits up to 90 minutes for Mozilla to sign the Firefox add-on. / Реліз чекає на підпис Mozilla до 90 хвилин.
 
 ## 3.10.1
