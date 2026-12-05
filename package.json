@@ -1,6 +1,6 @@
 {
   "name": "bilingual-listening",
-  "version": "3.8.48",
+  "version": "3.9.0",
   "private": true,
   "description": "Browser extension: two YouTube audio tracks at once, one per ear, with bilingual subtitles and MP3 + SRT export.",
   "license": "Apache-2.0",
@@ -14,7 +14,8 @@
     "lint:firefox": "npm run build && web-ext lint --source-dir dist/firefox --self-hosted",
     "test": "node --test \"tests/unit/*.test.mjs\"",
     "test:e2e": "npm run build && node --test --test-concurrency=1 tests/e2e/chrome.test.mjs",
-    "test:e2e:firefox": "npm run build && node --test --test-concurrency=1 tests/e2e/firefox.test.mjs"
+    "test:e2e:firefox": "npm run build && node --test --test-concurrency=1 tests/e2e/firefox.test.mjs",
+    "screenshots": "npm run build && node scripts/screenshots.mjs en && node scripts/screenshots.mjs uk"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

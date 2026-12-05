@@ -1,5 +1,16 @@
 # Changelog / Історія змін
 
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## Unreleased
+
+## 3.9.0
+- Firefox support (Firefox 149+): separate Firefox build; MP3 and SRT go to Downloads there. / Підтримка Firefox (149+): окрема збірка; MP3 і SRT зберігаються в «Завантаження».
+- Extension icon. / Іконка розширення.
+- Source moved to `src/` with a standard layout; build, lint, unit and browser tests, CI. / Код перенесено в `src/`; збірка, перевірки, тести, CI.
+- Chrome Web Store package without the `key` field, store texts, screenshots and privacy policy. / Пакет для Chrome Web Store, тексти, знімки екрана й політика конфіденційності.
+
 ## 3.8.48
 - Built-in user guide is bilingual: English on the left, Ukrainian on the right. / Вбудована інструкція двомовна: ліворуч англійська, праворуч українська.
 
