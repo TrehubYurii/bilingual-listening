@@ -19,15 +19,37 @@ ${body}
 const player = document.getElementById('movie_player');
 const tracks = [{id: 'en.4', name: 'English (original)', isOriginal: true}, {id: 'uk.3', name: 'Ukrainian'}];
 let current = tracks[0];
+let captionTrack = null;
+// "cued=1" on the watch page: the hidden helper player stays cued, with no media and no
+// tracks, until playVideo() is called while the top page handles a click, as Firefox
+// for Android does with the embedded player.
+const video = player.querySelector('video');
+let cued = window !== top && top.location.search.includes('cued=1');
+if (cued) video.removeAttribute('src');
 Object.assign(player, {
-  getAvailableAudioTracks: () => tracks, getAudioTrack: () => current, setAudioTrack: track => { current = track; },
+  getAvailableAudioTracks: () => cued ? [] : tracks, getAudioTrack: () => current, setAudioTrack: track => { current = track; },
+  getPlayerState: () => cued ? 5 : video.paused ? 2 : 1,
+  mute() { video.muted = true; },
+  playVideo() {
+    if (cued && top.event?.type !== 'click') return;
+    if (cued) { cued = false; video.src = '/media.wav'; }
+    return video.play();
+  },
   getVideoData: () => ({video_id: '${VIDEO_ID}', title: 'Stub video', author: 'Stub channel'}),
   getPlayerResponse: () => ({videoDetails: {videoId: '${VIDEO_ID}'}, captions: {playerCaptionsTracklistRenderer: {captionTracks: [
     {baseUrl: '/api/timedtext?v=${VIDEO_ID}&lang=en', languageCode: 'en'},
     {baseUrl: '/api/timedtext?v=${VIDEO_ID}&lang=uk', languageCode: 'uk'}]}}}),
-  isMuted: () => false, getVolume: () => 100, setVolume() {}, getOption: () => null, setOption() {},
-  seekTo: time => { player.querySelector('video').currentTime = time; },
-  playVideo: () => player.querySelector('video').play(), pauseVideo: () => player.querySelector('video').pause()
+  isMuted: () => false, getVolume: () => 100, setVolume() {},
+  getOption: (module, option) => module === 'captions' && option === 'track' ? captionTrack : null,
+  setOption(module, option, value) {
+    if (module !== 'captions' || option !== 'track') return;
+    captionTrack = value?.languageCode ? value : null;
+    // The real player requests its subtitles with a proof-of-origin token.
+    if (captionTrack) fetch('/api/timedtext?v=${VIDEO_ID}&lang=' + captionTrack.languageCode + '&pot=stub-token&c=MWEB&fmt=json3');
+  },
+  loadModule() {}, unloadModule() {},
+  seekTo: time => { video.currentTime = time; },
+  pauseVideo: () => video.pause()
 });
 </script></body></html>`;
 
@@ -49,6 +71,10 @@ export function wav(seconds = 20, rate = 44100) {
   return data;
 }
 
+// Set requirePot to answer subtitle requests without a "pot" token with an empty body,
+// as YouTube now does.
+export const stubOptions = { requirePot: false };
+
 export function respond(url) {
   const { hostname, pathname, searchParams } = new URL(url);
   const page = hostname === 'm.youtube.com' ? mobileBody(searchParams.has('bare')) : desktopBody;
@@ -56,6 +82,7 @@ export function respond(url) {
   if (pathname === '/watch' || pathname === `/embed/${VIDEO_ID}`) return { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': csp }, body: html(page) };
   if (pathname === '/media.wav') return { status: 200, headers: { 'content-type': 'audio/wav' }, body: wav() };
   if (pathname === '/api/timedtext') {
+    if (stubOptions.requirePot && !searchParams.get('pot')) return { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' }, body: '' };
     const uk = searchParams.get('lang') === 'uk' || searchParams.get('tlang') === 'uk';
     const events = [0, 1, 2].map(i => ({ tStartMs: i * 5000, dDurationMs: 5000,
       segs: [{ utf8: uk ? ['Доброго ранку.', 'Як справи?', 'Усе добре.'][i] : ['Good morning.', 'How are you?', 'All is well.'][i] }] }));

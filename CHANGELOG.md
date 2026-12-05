@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 ## Unreleased
 
 ## 3.10.1
+- Android (Firefox, m.youtube.com): stereo no longer gives up when the hidden second player waits for a tap. It is started on the next tap on the page and muted explicitly, and the panel asks for that tap. / Android: стерео більше не здається, коли прихований другий програвач чекає дотику; він запускається наступним дотиком до сторінки, примусово без звуку, а панель просить торкнутися.
+- Mobile site: before the first play the panel says to start the video instead of showing a dead stereo button. / Мобільний сайт: до першого запуску панель просить запустити відео замість неактивної кнопки.
+- Mobile site: the subtitles button works through the player (it said "Subtitles unavailable"), and subtitle files are read with YouTube's token, which plain caption links now lack. / Мобільний сайт: кнопка субтитрів працює через програвач (раніше писала «Субтитри недоступні»), а файли субтитрів читаються з токеном YouTube, без якого посилання тепер порожні.
 - When stereo cannot find a source for the second track, the message stays on screen with technical details for a bug report (useful on phones, which have no console). / Якщо стерео не знаходить джерела другої доріжки, повідомлення лишається на екрані з технічними подробицями для звіту про помилку.
 
 ## 3.10.0

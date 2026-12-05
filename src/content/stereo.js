@@ -836,11 +836,43 @@
     }
   }
 
+  // The mobile player has no ".ytp-subtitles-button"; switch its captions through the
+  // player API instead, in the same shape as the desktop button.
+  function apiCaptions(player) {
+    if (typeof player?.setOption !== 'function' || typeof player.getOption !== 'function') return null;
+    let list, track;
+    try {
+      const listed = player.getOption('captions', 'tracklist', { includeAsr: true });
+      list = Array.isArray(listed) && listed.length ? listed
+        : player.getPlayerResponse?.()?.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
+      track = player.getOption('captions', 'track');
+    } catch { return null; }
+    if (!list.length) return null;
+    const on = Boolean(track?.languageCode);
+    return {
+      on,
+      click() {
+        try {
+          if (on) {
+            player.setOption('captions', 'track', {});
+            player.unloadModule?.('captions');
+          } else {
+            player.loadModule?.('captions');
+            const choice = list.find(item => item.kind !== 'asr') ?? list[0];
+            player.setOption('captions', 'track', choice.kind ? choice : { languageCode: choice.languageCode });
+          }
+        } catch { /* The player can refuse while it is still loading. */ }
+      }
+    };
+  }
+
   function refreshCaptions(button, player) {
-    const native = player?.querySelector('.ytp-subtitles-button');
-    const available = native && !native.disabled && !native.hidden &&
-      native.style.display !== 'none' && native.getAttribute('aria-disabled') !== 'true';
-    const active = Boolean(available && native.getAttribute('aria-pressed') === 'true');
+    const ccButton = player?.querySelector('.ytp-subtitles-button');
+    const native = ccButton ?? apiCaptions(player);
+    const available = ccButton
+      ? !ccButton.disabled && !ccButton.hidden && ccButton.style.display !== 'none' && ccButton.getAttribute('aria-disabled') !== 'true'
+      : Boolean(native);
+    const active = Boolean(available && (ccButton ? ccButton.getAttribute('aria-pressed') === 'true' : native.on));
     const label = available
       ? (active ? ui('Вимкнути субтитри') : ui('Увімкнути субтитри'))
       : ui('Субтитри недоступні');
@@ -914,13 +946,36 @@
     return cues.sort((a, b) => a.start - b.start);
   }
 
+  // The caption list in the player response can lack the proof-of-origin token ("pot")
+  // that YouTube now requires; without it the server answers with an empty body. The
+  // player's own subtitle requests carry it, so borrow it from those for the same video.
+  const tokenParams = ['pot', 'potc', 'c', 'cver', 'cplayer', 'cmodel', 'cos', 'cosver', 'cplatform', 'cbrand', 'cbr', 'cbrver'];
+  function withPlayerToken(href, entries = performance.getEntriesByType('resource')) {
+    const url = new URL(href);
+    if (url.searchParams.has('pot')) return href;
+    for (let i = entries.length - 1; i >= 0; i--) {
+      const name = entries[i].name;
+      if (!name.startsWith(url.origin + '/api/timedtext?')) continue;
+      const seen = new URL(name);
+      if (seen.searchParams.get('v') !== url.searchParams.get('v') || !seen.searchParams.get('pot')) continue;
+      for (const key of tokenParams) {
+        const value = seen.searchParams.get(key);
+        if (value !== null && !url.searchParams.has(key)) url.searchParams.set(key, value);
+      }
+      return url.href;
+    }
+    return href;
+  }
+
   async function loadCaptionPlan(plan, download, signal) {
-    const urls = [...new Set([...(plan.direct ? [plan.original, plan.url] : []), plan.translation, plan.translatedOriginal].filter(Boolean))];
+    const plain = [...(plan.direct ? [plan.original, plan.url] : []), plan.translation, plan.translatedOriginal].filter(Boolean);
+    const urls = [...new Set(plain.flatMap(url => [withPlayerToken(url), url]))];
     for (const url of urls) {
       if (signal.aborted) return null;
       try {
         const cues = await download(url);
-        return cues;
+        // An empty answer usually means a missing token; try the next address.
+        if (cues?.length) return cues;
       } catch {
         // The native and JSON versions can be served independently.
       }
@@ -1300,6 +1355,13 @@
     panel.host.classList.toggle('captions-only', list.length < 2 && !session);
     if (list.length < 2 && !session) {
       panel.button.disabled = true;
+      // The mobile player loads its media, and with it the audio tracks, only after the
+      // first tap on play, so say that rather than leave a silently disabled button.
+      if (location.hostname === 'm.youtube.com' && video?.paused && video.readyState === 0 &&
+          !panel.status.textContent) {
+        notice(panel.status, ui('Запустіть відео, щоб завантажити аудіодоріжки.'),
+          () => !video.isConnected || !video.paused || video.readyState > 0);
+      }
       panel.signature = '';
       panel.host.hidden = false;
       return;
@@ -1608,6 +1670,37 @@
     return parts.join(', ');
   }
 
+  function helperPlayer(running) {
+    try { return running.frame?.contentDocument?.querySelector('#movie_player') ?? null; } catch { return null; }
+  }
+
+  // The helper has a player but has not loaded any media: it is cued (5), unstarted (-1)
+  // or has no state yet, and its video element is empty.
+  function helperIdle(helper) {
+    if (!helper) return false;
+    let state;
+    try { state = helper.getPlayerState?.(); } catch {}
+    if (state !== undefined && state !== 5 && state !== -1) return false;
+    const video = helper.querySelector('video');
+    // Our own play() calls can leave an empty element unpaused, so an element without a
+    // source counts as idle as well.
+    return !video || (video.readyState === 0 && (video.paused || !video.currentSrc));
+  }
+
+  function kickHelper(running) {
+    if (running.mode === 'audio') return false;
+    const helper = helperPlayer(running);
+    if (!helperIdle(helper)) return false;
+    try {
+      // The embed ignores mute=1 on some browsers, so mute explicitly before starting.
+      helper.mute?.();
+      helper.playVideo?.();
+    } catch {
+      return false;
+    }
+    return true;
+  }
+
   function nextSource(running) {
     (running.attempts ||= []).push(attemptNote(running));
     if (running.mode === 'embed') {
@@ -1881,6 +1974,21 @@
         } else {
           panel.status.textContent = waiting;
         }
+      } else if (online && needsSecond && !running.audio && helperIdle(otherPlayer)) {
+        // The helper waits for a page gesture. Try to start it, then ask for a tap
+        // instead of giving up on this source.
+        const now = performance.now();
+        if (now >= (running.nextKick ?? 0)) {
+          kickHelper(running);
+          running.nextKick = now + 3000;
+          running.idleSince ??= now;
+        }
+        if (now - running.idleSince >= 6000) {
+          running.deadline = now + sourceTimeout;
+          panel.status.textContent = ui('Торкніться сторінки, щоб запустити другу доріжку.');
+        } else {
+          panel.status.textContent = waiting || ui('Очікуємо завантаження другої доріжки…');
+        }
       } else if (online && (running.audio?.error || performance.now() > running.deadline)) {
         nextSource(running);
       } else {
@@ -1983,9 +2091,11 @@
   }
 
   function resumeStereoAfterGesture(event) {
-    if (event.isTrusted && session?.context.state === 'suspended') {
-      void session.context.resume().catch(() => {});
-    }
+    if (!event.isTrusted || !session) return;
+    if (session.context.state === 'suspended') void session.context.resume().catch(() => {});
+    // Firefox for Android can keep the hidden helper player cued until it is started
+    // from a user gesture; the page's activation also covers the same-origin frame.
+    if (kickHelper(session)) session.kickedByGesture = true;
   }
 
   // Desktop site: the column under the player. Mobile site (m.youtube.com): the list

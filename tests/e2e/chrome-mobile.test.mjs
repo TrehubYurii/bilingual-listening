@@ -3,7 +3,7 @@
 import { after, afterEach, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { extensionUrl, launch } from './chromium.mjs';
-import { MOBILE_BARE_URL, MOBILE_WATCH_URL } from './youtube-stub.mjs';
+import { MOBILE_BARE_URL, MOBILE_WATCH_URL, stubOptions } from './youtube-stub.mjs';
 
 const phone = {
   viewport: { width: 393, height: 851 },
@@ -14,7 +14,7 @@ const phone = {
 let browser;
 before(async () => { browser = await launch(phone); });
 after(() => browser?.close());
-afterEach(() => browser.clearStorage());
+afterEach(() => { stubOptions.requirePot = false; return browser.clearStorage(); });
 
 async function watch(url = MOBILE_WATCH_URL) {
   const page = await browser.page();
@@ -83,6 +83,97 @@ test('stereo and MP3 + SRT saving work by touch on the mobile site', async () =>
     for await (const [name] of (await navigator.storage.getDirectory()).entries()) names.push(name);
     return names.some(name => name.endsWith('.mp3')) && names.some(name => name.endsWith('.srt'));
   }, null, { timeout: 15000, polling: 250 });
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test('before the first play the panel says to start the video instead of showing a dead button', async () => {
+  await browser.storage({ panelEnabled: true, autoStereo: false });
+  const page = await browser.page();
+  // Until the first tap the mobile player has no media and lists no audio tracks.
+  await page.addInitScript(() => {
+    const original = HTMLMediaElement.prototype.play;
+    let started = false;
+    document.addEventListener('DOMContentLoaded', () => {
+      const player = document.getElementById('movie_player');
+      if (window !== top || !player) return;
+      const video = player.querySelector('video');
+      const source = video.getAttribute('src');
+      video.removeAttribute('src');
+      video.load();
+      const list = player.getAvailableAudioTracks;
+      player.getAvailableAudioTracks = () => started ? list() : [];
+      HTMLMediaElement.prototype.play = function () {
+        if (this === video && !started) { started = true; video.src = source; }
+        return original.call(this);
+      };
+    });
+  });
+  await page.goto(MOBILE_WATCH_URL);
+  const status = page.locator('[data-bl-panel] p[role=status]').first();
+  await page.waitForFunction(() => /Play the video to load its audio tracks/.test(
+    document.querySelector('[data-bl-panel]')?.shadowRoot?.querySelector('p[role=status]')?.textContent ?? ''));
+  await page.evaluate(() => document.querySelector('video').play());
+  await page.locator('[data-bl-panel] button:enabled', { hasText: 'Enable stereo' }).waitFor();
+  assert.doesNotMatch(await status.textContent(), /Play the video to load/);
+  await page.close();
+});
+
+test('a hidden player that waits for a tap is started by the next tap on the page', async () => {
+  await browser.storage({ panelEnabled: true, autoStereo: false });
+  const { page, errors } = await watch(MOBILE_WATCH_URL + '&cued=1');
+  await page.evaluate(() => document.querySelector('video').play());
+  const panel = '[data-bl-panel] ';
+  await page.locator(panel + 'button', { hasText: 'Enable stereo' }).tap();
+  const status = () => page.evaluate(() => document.querySelector('[data-bl-panel]').shadowRoot.querySelector('p[role=status]').textContent);
+  await page.waitForFunction(() => /Tap the page to start the second track/.test(
+    document.querySelector('[data-bl-panel]').shadowRoot.querySelector('p[role=status]').textContent), null, { timeout: 15000 });
+  const helper = () => page.evaluate(() => {
+    const player = document.querySelector('iframe[src*="/embed/"]').contentDocument.querySelector('#movie_player');
+    return { state: player.getPlayerState(), track: player.getAudioTrack().id, muted: player.querySelector('video').muted };
+  });
+  assert.equal((await helper()).state, 5, 'still cued without a tap');
+  await page.locator('.slim-video-information').tap();
+  await page.waitForFunction(() => document.querySelector('iframe[src*="/embed/"]').contentDocument
+    .querySelector('#movie_player').getAudioTrack().id === 'uk.3', null, { timeout: 15000 });
+  const started = await helper();
+  assert.equal(started.muted, true, 'the helper is muted, it only feeds the mix');
+  await page.waitForFunction(() => !/Tap the page/.test(
+    document.querySelector('[data-bl-panel]').shadowRoot.querySelector('p[role=status]').textContent), null, { timeout: 15000 });
+  assert.doesNotMatch(await status(), /YouTube/);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test('subtitles work on the mobile player, also when YouTube requires its token', async () => {
+  stubOptions.requirePot = true;
+  await browser.storage({ panelEnabled: true, autoStereo: false });
+  const { page, errors } = await watch();
+  await page.evaluate(() => document.querySelector('video').play());
+  // Before this release the button said "Subtitles unavailable" on the mobile player.
+  const captions = page.locator('[data-bl-panel] button.captions', { hasText: /^Turn (on|off) subtitles$/ });
+  await captions.waitFor();
+  assert.equal(await captions.getAttribute('aria-pressed'), 'false');
+  await captions.tap();
+  await page.waitForFunction(() => document.querySelector('#movie_player').getOption('captions', 'track')?.languageCode);
+  assert.equal(await captions.getAttribute('aria-pressed'), 'true', 'the panel follows the player');
+
+  // The subtitle file saved next to the MP3 is read with the player's token.
+  const button = page.locator('[data-bl-panel] #bl-export-mp3');
+  await button.tap();
+  await page.waitForTimeout(2500);
+  await button.tap();
+  let srt = '';
+  for (let i = 0; i < 60 && !srt; i++) {
+    await page.waitForTimeout(250);
+    srt = await page.evaluate(async () => {
+      for await (const [name, handle] of (await navigator.storage.getDirectory()).entries()) {
+        if (name.endsWith('.srt')) return (await handle.getFile()).text();
+      }
+      return '';
+    });
+  }
+  assert.match(srt, /Good morning\.\nДоброго ранку\./);
   assert.deepEqual(errors, []);
   await page.close();
 });
