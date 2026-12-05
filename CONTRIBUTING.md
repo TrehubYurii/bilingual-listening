@@ -21,6 +21,7 @@ npm run lint         # ESLint
 npm test             # unit tests
 npm run test:e2e     # end-to-end tests in Chromium (npx playwright install chromium once)
 npm run test:e2e:firefox   # end-to-end tests in Firefox (see tests/e2e/firefox.test.mjs)
+npm run coverage     # unit + Chromium tests with a coverage report in coverage/ (CI fails below 75% of lines)
 ```
 
 Load the extension while you work:
