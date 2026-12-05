@@ -1918,6 +1918,11 @@
     }
     running.mainAd = mainAd;
     const otherPlayer = frame?.contentDocument?.querySelector('#movie_player');
+    // The helper only feeds the mix. Its ads can play in another video element, so mute
+    // every one of them, also while the main video waits.
+    for (const media of frame?.contentDocument?.querySelectorAll('video, audio') ?? []) {
+      if (!media.muted) media.muted = true;
+    }
     const otherAd = Boolean(otherPlayer && isAd(otherPlayer));
     if (otherAd !== Boolean(running.otherAd)) {
       running.otherAd = otherAd;
@@ -1976,7 +1981,13 @@
         channels.forEach(channel => { channel.gain.gain.value = 0; });
         running.adProgress = null;
         if (running.sync) running.sync.locked = false;
-        if (running.otherVideo && !running.otherAd) running.otherVideo.pause();
+        // The hidden watch page starts playing on its own; hold it until the main video plays,
+        // also before the first play, when running.otherVideo is not known yet.
+        const helperVideo = running.otherVideo ?? running.audio ?? otherPlayer?.querySelector('video.html5-main-video');
+        if (helperVideo && helperVideo !== mainVideo && !running.otherAd && !helperVideo.paused) {
+          helperVideo.pause();
+          try { otherPlayer?.pauseVideo?.(); } catch { /* The element is paused anyway. */ }
+        }
         panel.status.textContent = waiting;
         return;
       }

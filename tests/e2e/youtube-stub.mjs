@@ -35,6 +35,8 @@ if (refused) {
   error.textContent = 'Video unavailable. Error code: 152 - 4';
   player.append(error);
 }
+// "autoplay=1": like a real watch page, the hidden helper starts playing by itself.
+if (window !== top && top.location.search.includes('autoplay=1')) video.autoplay = true;
 // "ad=1": the hidden helper first plays a 3-second ad, then the video from its start.
 if (window !== top && top.location.search.includes('ad=1')) {
   player.classList.add('ad-showing');

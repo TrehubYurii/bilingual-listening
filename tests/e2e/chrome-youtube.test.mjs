@@ -199,6 +199,8 @@ test('without Premium: after an ad in the hidden watch page, both tracks play in
   await page.waitForFunction(() => /An ad is playing in the second player/.test(
     document.querySelector('[data-bl-panel]').shadowRoot.textContent));
   assert.equal(await page.locator('iframe[src*="/watch"]').getAttribute('aria-hidden'), 'false', 'the ad is shown so that it can be skipped');
+  assert.equal(await page.evaluate(() => [...document.querySelector('iframe[src*="/watch"]').contentDocument.querySelectorAll('video')]
+    .every(video => video.muted)), true, 'the ad in the second player is not heard');
   await page.waitForFunction(() => {
     const helper = document.querySelector('iframe[src*="/watch"]')?.contentDocument?.querySelector('video');
     const main = document.querySelector('video');
@@ -208,5 +210,29 @@ test('without Premium: after an ad in the hidden watch page, both tracks play in
   }, null, { timeout: 30000 });
   assert.equal(await page.locator('iframe[src*="/watch"]').getAttribute('aria-hidden'), 'true', 'hidden again after the ad');
   assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test('before the first play the hidden watch page waits for the main video', async () => {
+  // Default settings: stereo starts with the page, while the main video is still paused.
+  await browser.storage({ panelEnabled: true });
+  const page = await browser.page();
+  await page.goto(WATCH_URL + '&autoplay=1');
+  await page.locator('[data-bl-panel]').waitFor({ state: 'attached', timeout: 15000 });
+  await page.waitForFunction(() => document.querySelector('iframe[src*="/watch"]')?.contentDocument?.querySelector('video')?.readyState >= 2);
+  await page.waitForTimeout(2000);
+  const helper = () => page.evaluate(() => {
+    const video = document.querySelector('iframe[src*="/watch"]').contentDocument.querySelector('video');
+    return { paused: video.paused, time: video.currentTime };
+  });
+  const held = await helper();
+  assert.equal(held.paused, true, 'the second track does not run ahead of a paused main video');
+  assert.ok(held.time < 1, `it stays at the start (${held.time})`);
+  await page.evaluate(() => document.querySelector('video').play());
+  await page.waitForFunction(() => {
+    const main = document.querySelector('video');
+    const other = document.querySelector('iframe[src*="/watch"]').contentDocument.querySelector('video');
+    return !other.paused && main.currentTime > 1 && Math.abs(main.currentTime - other.currentTime) < 0.5;
+  }, null, { timeout: 20000 });
   await page.close();
 });
