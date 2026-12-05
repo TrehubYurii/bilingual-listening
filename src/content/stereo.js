@@ -1338,7 +1338,7 @@
     channel.gain.disconnect();
   }
 
-  function stop(message = '') {
+  function stop(message = '', keep = false) {
     if (!session) return;
     const running = session;
     session = null;
@@ -1359,7 +1359,8 @@
     running.panel.mute.hidden = true;
     running.panel.showPlayer.hidden = true;
     running.panel.adHint.textContent = '';
-    if (message) briefNotice(running.panel.status, message);
+    if (message && keep) notice(running.panel.status, message);
+    else if (message) briefNotice(running.panel.status, message);
     else notice(running.panel.status, '');
   }
 
@@ -1588,7 +1589,27 @@
     return { mainId: selected[mainIndex], otherId: selected[otherIndex], otherIndex };
   }
 
+  // A short technical note on why a way of playing the second track failed. It is shown
+  // with the final error so that a user can report it (there is no console on phones).
+  function attemptNote(running) {
+    const ids = player => tracks(player).map(track => track.id).join('+') || '-';
+    const parts = [running.mode + (running.mainIndex ? '/swap' : '')];
+    const frame = running.frame;
+    if (frame) {
+      let where;
+      try { where = frame.contentWindow.location.host + frame.contentWindow.location.pathname.split('/').slice(0, 2).join('/'); }
+      catch { where = 'cross-origin'; }
+      const helper = frame.contentDocument?.querySelector('#movie_player');
+      const video = helper?.querySelector('video');
+      parts.push('frame ' + where, helper ? 'tracks ' + ids(helper) : 'no player',
+        video ? 'video ' + video.readyState + (video.paused ? 'p' : '') : 'no video');
+    }
+    if (running.audio) parts.push('audio ' + (running.audio.error?.code ?? running.audio.readyState));
+    return parts.join(', ');
+  }
+
   function nextSource(running) {
+    (running.attempts ||= []).push(attemptNote(running));
     if (running.mode === 'embed') {
       loadFrame(running, 'watch');
       running.panel.status.textContent = ui('Шукаємо другу доріжку в програвачі YouTube…');
@@ -1628,7 +1649,10 @@
       running.panel.status.textContent = ui('Пробуємо інший спосіб підключити вибрані доріжки…');
       return;
     }
-    stop(ui('YouTube не надав джерела для одночасного відтворення цієї пари доріжок.'));
+    const details = `${location.host}; main ${tracks(running.mainPlayer).map(track => track.id).join('+') || '-'}; ` +
+      `want ${running.selected.join(' + ')}; ${running.attempts.join(' | ')}`;
+    console.info('[Bilingual Listening] no second source:', details);
+    stop(ui('YouTube не надав джерела для одночасного відтворення цієї пари доріжок.') + ' [' + details + ']', true);
   }
 
   // After the end of a video the helper YouTube player stays in its "ended" state

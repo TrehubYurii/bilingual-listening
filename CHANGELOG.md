@@ -5,6 +5,9 @@ All notable changes to this project are documented here. The format follows
 
 ## Unreleased
 
+## 3.10.1
+- When stereo cannot find a source for the second track, the message stays on screen with technical details for a bug report (useful on phones, which have no console). / Якщо стерео не знаходить джерела другої доріжки, повідомлення лишається на екрані з технічними подробицями для звіту про помилку.
+
 ## 3.10.0
 - Android: works in Firefox for Android 149+ on the mobile site m.youtube.com; finger-sized controls on touch screens; settings and guide fit a phone. / Android: працює у Firefox для Android 149+ на m.youtube.com; великі кнопки на сенсорних екранах; налаштування й інструкція вміщаються на телефоні.
 - Release workflow can attach a Mozilla-signed .xpi. / Реліз може містити підписаний Mozilla .xpi.
