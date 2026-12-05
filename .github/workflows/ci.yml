@@ -62,6 +62,12 @@ jobs:
         id: firefox
         with:
           firefox-version: latest
+      - name: Start a virtual sound card (Firefox renders audio only with an output device)
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=virtual
+          pactl set-default-sink virtual
       - name: Allow the YouTube stub to listen on port 443
         run: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
       - run: npm run test:e2e:firefox

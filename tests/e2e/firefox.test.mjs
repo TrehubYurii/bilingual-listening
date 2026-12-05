@@ -52,6 +52,11 @@ after(async () => {
   if (downloads) rmSync(downloads, { recursive: true, force: true });
 });
 
+async function waitForProfiles() {
+  await driver.wait(() => driver.executeScript(
+    'const s = document.querySelector("#languageProfile"); return Boolean(s && !s.disabled && s.options.length > 1)'), 15000);
+}
+
 async function openExtensionPage(url) {
   await driver.setContext(firefox.Context.CHROME);
   try {
@@ -64,8 +69,7 @@ async function openExtensionPage(url) {
 
 test('the settings page lists language profiles', async () => {
   await openExtensionPage(OPTIONS);
-  const family = await driver.findElement(By.id('languageProfile'));
-  await driver.wait(until.elementIsEnabled(family), 15000);
+  await waitForProfiles();
   const count = await driver.executeScript('return document.querySelectorAll("#languageProfile option").length');
   assert.ok(count > 100, String(count));
 });
@@ -77,7 +81,7 @@ test('the panel appears on a YouTube watch page', async () => {
 
 test('without a folder picker MP3 and SRT are downloaded with the same name', async () => {
   await openExtensionPage(OPTIONS);
-  await driver.wait(until.elementIsEnabled(await driver.findElement(By.id('languageProfile'))), 15000);
+  await waitForProfiles();
   await driver.executeAsyncScript('chrome.storage.local.set({panelEnabled: true, autoStereo: false}).then(arguments[0])');
   await driver.get(WATCH_URL);
   await driver.wait(until.elementLocated(By.css('[data-bl-panel]')), 15000);
@@ -97,7 +101,8 @@ test('without a folder picker MP3 and SRT are downloaded with the same name', as
   }
   const status = await driver.executeScript('return document.querySelector("[data-bl-panel]").shadowRoot.querySelector("#bl-mp3-status").textContent');
   files.sort();
-  assert.equal(files.length, 2, files.join(', ') + ' ' + status);
+  const video = await driver.executeScript('const v = document.querySelector("video"); return [v.paused, v.currentTime, v.readyState].join(" ")');
+  assert.equal(files.length, 2, `${files.join(', ')} | status: ${status} | video paused, time, state: ${video}`);
   assert.ok(files[0].endsWith('.mp3') && files[1].endsWith('.srt'), files.join(', '));
   assert.equal(files[0].slice(0, -4), files[1].slice(0, -4));
 });
