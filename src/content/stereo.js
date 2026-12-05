@@ -1695,6 +1695,17 @@
     return !video || (video.readyState === 0 && (video.paused || !video.currentSrc));
   }
 
+  // The embedded player refuses videos whose owner disabled embedding (YouTube error
+  // 150/152): it shows an error screen and loads no media. Such a helper never starts.
+  function helperError(helper) {
+    if (!helper) return false;
+    let status;
+    try { status = helper.getPlayerResponse?.()?.playabilityStatus?.status; } catch {}
+    if (status && status !== 'OK') return true;
+    const error = helper.querySelector('.ytp-error');
+    return Boolean(error && error.style.display !== 'none' && !error.hidden);
+  }
+
   function kickHelper(running) {
     if (running.mode === 'audio') return false;
     const helper = helperPlayer(running);
@@ -1726,7 +1737,12 @@
   }
 
   function nextSource(running) {
-    (running.attempts ||= []).push(attemptNote(running));
+    (running.attempts ||= []).push(attemptNote(running) + (helperError(helperPlayer(running)) ? ', error' : ''));
+    running.idleSince = null;
+    if (running.revealedForStart) {
+      running.revealedForStart = false;
+      running.frameVisible = false;
+    }
     if (running.mode === 'embed') {
       loadFrame(running, 'watch');
       running.panel.status.textContent = ui('Шукаємо другу доріжку в програвачі YouTube…');
@@ -2003,6 +2019,8 @@
         } else {
           panel.status.textContent = waiting;
         }
+      } else if (online && needsSecond && !running.audio && helperError(otherPlayer)) {
+        nextSource(running);
       } else if (online && needsSecond && !running.audio && helperIdle(otherPlayer)) {
         // The helper waits for a page gesture. Try to start it, then ask for a tap
         // instead of giving up on this source.

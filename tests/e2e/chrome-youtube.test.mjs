@@ -164,3 +164,22 @@ test('MP3 recording takes the stereo mix while stereo is on', async () => {
   }, null, { timeout: 15000, polling: 250 });
   await page.close();
 });
+
+test('when the owner disabled embedding, the second track comes from a hidden watch page', async () => {
+  await browser.storage({ panelEnabled: true, autoStereo: false });
+  const page = await browser.page();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(WATCH_URL + '&noembed=1');
+  await page.locator('[data-bl-panel]').waitFor({ state: 'attached', timeout: 15000 });
+  await page.evaluate(() => document.querySelector('video').play());
+  await page.locator('[data-bl-panel] button:enabled', { hasText: 'Enable stereo' }).click();
+  // Without the fix the extension waited 25 s on the refused embed and then gave up.
+  await page.waitForFunction(() => document.querySelector('iframe[src*="/watch"]')?.contentDocument
+    ?.querySelector('#movie_player')?.getAudioTrack?.()?.id === 'uk.3', null, { timeout: 12000 });
+  await page.waitForFunction(() => document.querySelector('[data-bl-panel]').shadowRoot
+    .querySelector('p[role=status]').textContent === '', null, { timeout: 15000 });
+  assert.equal(await page.locator('iframe[src*="/embed/"]').count(), 0, 'the refused embed is gone');
+  assert.deepEqual(errors, []);
+  await page.close();
+});

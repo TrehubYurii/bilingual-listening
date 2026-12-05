@@ -26,17 +26,27 @@ let captionTrack = null;
 const video = player.querySelector('video');
 let cued = window !== top && top.location.search.includes('cued=1');
 if (cued) video.removeAttribute('src');
+// "noembed=1": the owner disabled embedding, so the embedded player shows error 152.
+const refused = window !== top && location.pathname.startsWith('/embed/') && top.location.search.includes('noembed=1');
+if (refused) {
+  video.removeAttribute('src');
+  const error = document.createElement('div');
+  error.className = 'ytp-error';
+  error.textContent = 'Video unavailable. Error code: 152 - 4';
+  player.append(error);
+}
 Object.assign(player, {
-  getAvailableAudioTracks: () => cued ? [] : tracks, getAudioTrack: () => current, setAudioTrack: track => { current = track; },
-  getPlayerState: () => cued ? 5 : video.paused ? 2 : 1,
+  getAvailableAudioTracks: () => cued || refused ? [] : tracks, getAudioTrack: () => current, setAudioTrack: track => { current = track; },
+  getPlayerState: () => refused ? -1 : cued ? 5 : video.paused ? 2 : 1,
   mute() { video.muted = true; },
   playVideo() {
     if (cued && top.event?.type !== 'click') return;
+    if (refused) return;
     if (cued) { cued = false; video.src = '/media.wav'; }
     return video.play();
   },
   getVideoData: () => ({video_id: '${VIDEO_ID}', title: 'Stub video', author: 'Stub channel'}),
-  getPlayerResponse: () => ({videoDetails: {videoId: '${VIDEO_ID}'}, captions: {playerCaptionsTracklistRenderer: {captionTracks: [
+  getPlayerResponse: () => ({videoDetails: {videoId: '${VIDEO_ID}'}, playabilityStatus: {status: refused ? 'UNPLAYABLE' : 'OK'}, captions: {playerCaptionsTracklistRenderer: {captionTracks: [
     {baseUrl: '/api/timedtext?v=${VIDEO_ID}&lang=en', languageCode: 'en'},
     {baseUrl: '/api/timedtext?v=${VIDEO_ID}&lang=uk', languageCode: 'uk'}]}}}),
   isMuted: () => false, getVolume: () => 100, setVolume() {},
