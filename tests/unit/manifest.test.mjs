@@ -73,3 +73,10 @@ test('translated descriptions put English first unless both together exceed 132 
     else assert.ok(english.length + 3 + text.length > 132, `${locale}: "${english} / ${text}" would fit`);
   }
 });
+
+test('the authors are ChatGPT, Claude and Yurii Trehub, in the manifest and on the settings page', () => {
+  const authors = 'ChatGPT & Claude & Yurii Trehub';
+  assert.equal(manifest.author, authors);
+  const options = readFileSync(SRC + 'options/options.html', 'utf8');
+  assert.match(options, /<h2>Авторство<\/h2><p>ChatGPT &amp; Claude &amp; Yurii Trehub<\/p>/);
+});

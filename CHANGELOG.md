@@ -5,6 +5,9 @@ All notable changes to this project are documented here. The format follows
 
 ## Unreleased
 
+## 3.10.3
+- Authors: ChatGPT & Claude & Yurii Trehub (settings page and manifest). / Авторство: ChatGPT & Claude & Yurii Trehub (сторінка налаштувань і маніфест).
+
 ## 3.10.2
 - When an ad blocker blocks YouTube's own requests, the panel is not shown; instead it asks to turn the blocker off for youtube.com (with a "Check again" button). / Якщо блокувальник реклами блокує запити самого YouTube, панель не показується; натомість з'являється прохання вимкнути його для youtube.com (з кнопкою «Перевірити ще раз»).
 - Phone: the stopwatch icon in the speed row no longer covers the "−" button. / Телефон: значок секундоміра в рядку швидкості більше не налазить на кнопку «−».
