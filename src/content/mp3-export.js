@@ -531,5 +531,5 @@
     return { stop, worklet: !(tap.node instanceof ScriptProcessorNode), get seconds() { return mp3.seconds; } };
   }
 
-  globalThis.bilingualMp3Export = { record, pickFolder, combine, retime, srt, id3, fileStem };
+  globalThis.bilingualMp3Export = { record, pickFolder, result, combine, retime, srt, id3, fileStem };
 })();

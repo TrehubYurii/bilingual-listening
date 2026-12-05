@@ -2,7 +2,7 @@
 // browser does: in order, sharing one global object.
 import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const SRC = fileURLToPath(new URL('../../src/', import.meta.url));
 
@@ -13,7 +13,7 @@ export function readJson(path) {
 export function load(scripts, globals = {}) {
   const context = createContext({ console, URL, TextEncoder, TextDecoder, setTimeout, clearTimeout, structuredClone, ...globals });
   context.globalThis = context;
-  for (const script of scripts) runInContext(readFileSync(SRC + script, 'utf8'), context, { filename: script });
+  for (const script of scripts) runInContext(readFileSync(SRC + script, 'utf8'), context, { filename: pathToFileURL(SRC + script).href });
   return context;
 }
 

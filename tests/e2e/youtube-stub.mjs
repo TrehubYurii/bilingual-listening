@@ -15,7 +15,9 @@ Object.assign(player, {
   getPlayerResponse: () => ({videoDetails: {videoId: '${VIDEO_ID}'}, captions: {playerCaptionsTracklistRenderer: {captionTracks: [
     {baseUrl: '/api/timedtext?v=${VIDEO_ID}&lang=en', languageCode: 'en'},
     {baseUrl: '/api/timedtext?v=${VIDEO_ID}&lang=uk', languageCode: 'uk'}]}}}),
-  isMuted: () => false, getVolume: () => 100, setVolume() {}, getOption: () => null, setOption() {}
+  isMuted: () => false, getVolume: () => 100, setVolume() {}, getOption: () => null, setOption() {},
+  seekTo: time => { player.querySelector('video').currentTime = time; },
+  playVideo: () => player.querySelector('video').play(), pauseVideo: () => player.querySelector('video').pause()
 });
 </script></body></html>`;
 
@@ -39,7 +41,8 @@ export function wav(seconds = 20, rate = 44100) {
 
 export function respond(url) {
   const { pathname, searchParams } = new URL(url);
-  if (pathname === '/watch') return { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': csp }, body: html };
+  // The extension plays the second track in a hidden embedded player of the same video.
+  if (pathname === '/watch' || pathname === `/embed/${VIDEO_ID}`) return { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': csp }, body: html };
   if (pathname === '/media.wav') return { status: 200, headers: { 'content-type': 'audio/wav' }, body: wav() };
   if (pathname === '/api/timedtext') {
     const uk = searchParams.get('lang') === 'uk' || searchParams.get('tlang') === 'uk';
