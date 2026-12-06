@@ -35,6 +35,15 @@ if (refused) {
   error.textContent = 'Video unavailable. Error code: 152 - 4';
   player.append(error);
 }
+// "forbidden=1": as reported from a Mac, YouTube answers every media request of the hidden
+// player with 403. The player lists its tracks and keeps buffering, retrying the request.
+const forbidden = window !== top && top.location.search.includes('forbidden=1');
+if (forbidden) {
+  video.removeAttribute('src');
+  const retry = () => fetch('/videoplayback?itag=18&expire=1').catch(() => {});
+  retry();
+  setInterval(retry, 700);
+}
 // "autoplay=1": like a real watch page, the hidden helper starts playing by itself.
 if (window !== top && top.location.search.includes('autoplay=1')) video.autoplay = true;
 // "ad=1": the hidden helper first plays a 3-second ad, then the video from its start.
@@ -50,11 +59,11 @@ if (window !== top && top.location.search.includes('ad=1')) {
 }
 Object.assign(player, {
   getAvailableAudioTracks: () => cued || refused ? [] : tracks, getAudioTrack: () => current, setAudioTrack: track => { current = track; },
-  getPlayerState: () => refused ? -1 : cued ? 5 : video.paused ? 2 : 1,
+  getPlayerState: () => refused ? -1 : cued ? 5 : forbidden ? 3 : video.paused ? 2 : 1,
   mute() { video.muted = true; },
   playVideo() {
     if (cued && top.event?.type !== 'click') return;
-    if (refused) return;
+    if (refused || forbidden) return;
     if (cued) { cued = false; video.src = '/media.wav'; }
     return video.play();
   },
@@ -106,6 +115,7 @@ export function respond(url) {
   const page = hostname === 'm.youtube.com' ? mobileBody(searchParams.has('bare')) : desktopBody;
   // The extension plays the second track in a hidden embedded player of the same video.
   if (pathname === '/watch' || pathname === `/embed/${VIDEO_ID}`) return { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': csp }, body: html(page) };
+  if (pathname === '/videoplayback') return { status: 403, headers: { 'content-type': 'text/plain' }, body: '' };
   if (pathname === '/media.wav') return { status: 200, headers: { 'content-type': 'audio/wav' }, body: wav() };
   if (pathname === '/api/timedtext') {
     if (stubOptions.requirePot && !searchParams.get('pot')) return { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' }, body: '' };
