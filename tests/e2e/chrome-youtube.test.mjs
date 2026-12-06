@@ -213,6 +213,41 @@ test('without Premium: after an ad in the hidden watch page, both tracks play in
   await page.close();
 });
 
+// Reported from a Mac: YouTube answered every media request of the hidden watch page with
+// 403, so the second track never loaded. The video must keep playing normally, the panel's
+// controls must keep working, and the reason must be on screen and in the console.
+test('when YouTube refuses the hidden player\'s media (403), stereo gives up quickly and says why', async () => {
+  await browser.storage({ panelEnabled: true, autoStereo: false });
+  const page = await browser.page();
+  const errors = [];
+  const logs = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => logs.push(message.text()));
+  await page.goto(WATCH_URL + '&forbidden=1');
+  await page.locator('[data-bl-panel]').waitFor({ state: 'attached', timeout: 15000 });
+  await page.evaluate(() => document.querySelector('video').play());
+  await page.locator('[data-bl-panel] button:enabled', { hasText: 'Enable stereo' }).click();
+  const started = Date.now();
+  await page.waitForFunction(() => /refused.*403/i.test(
+    document.querySelector('[data-bl-panel]').shadowRoot.querySelector('p[role=status]').textContent), null, { timeout: 15000 });
+  assert.ok(Date.now() - started < 12000, 'gives up within seconds, not after the 25 s timeout');
+  await page.waitForFunction(() => !document.querySelector('video').paused, null, { timeout: 5000 });
+  assert.equal(await page.locator('iframe[src*="/watch"]').count(), 0, 'the blocked player is removed');
+  assert.match(await page.locator('[data-bl-panel] button', { hasText: /stereo/ }).first().textContent(), /Enable stereo/);
+
+  // The panel still controls the video.
+  await page.evaluate(() => {
+    const slider = document.querySelector('[data-bl-panel]').shadowRoot.querySelector('.speed input[type=range]');
+    slider.value = '1.5';
+    slider.dispatchEvent(new Event('input'));
+  });
+  assert.equal(await page.evaluate(() => document.querySelector('video').playbackRate), 1.5);
+  assert.ok(logs.some(text => /\[Bilingual Listening\].*videoplayback.*403/.test(text)),
+    'the console names the refused request: ' + logs.filter(text => text.includes('Bilingual')).join(' | '));
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test('before the first play the hidden watch page waits for the main video', async () => {
   // Default settings: stereo starts with the page, while the main video is still paused.
   await browser.storage({ panelEnabled: true });

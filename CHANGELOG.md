@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## Unreleased
 
+## 3.10.3
+- When YouTube refuses the hidden second player its audio (HTTP 403, seen on a Mac), stereo gives up within seconds instead of holding the video for up to a minute: the video plays on as usual and the panel says why. / Якщо YouTube відмовляє прихованому другому програвачу у звуку (HTTP 403, траплялося на Маку), стерео за кілька секунд здається, а не тримає відео до хвилини: відео грає як звичайно, а панель пояснює причину.
+- The extension logs its steps and failures to the console with the prefix [Bilingual Listening], and an error in one step no longer stops the panel. / Розширення пише свої кроки й помилки в консоль із позначкою [Bilingual Listening], а помилка в одному кроці більше не зупиняє панель.
+- Authors: ChatGPT & Claude & Yurii Trehub (settings page and manifest). / Авторство: ChatGPT & Claude & Yurii Trehub (сторінка налаштувань і маніфест).
+
 ## 3.10.2
 - When an ad blocker blocks YouTube's own requests, the panel is not shown; instead it asks to turn the blocker off for youtube.com (with a "Check again" button). / Якщо блокувальник реклами блокує запити самого YouTube, панель не показується; натомість з'являється прохання вимкнути його для youtube.com (з кнопкою «Перевірити ще раз»).
 - Phone: the stopwatch icon in the speed row no longer covers the "−" button. / Телефон: значок секундоміра в рядку швидкості більше не налазить на кнопку «−».
