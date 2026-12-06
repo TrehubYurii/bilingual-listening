@@ -5,6 +5,15 @@ All notable changes to this project are documented here. The format follows
 
 ## Unreleased
 
+## 3.12.0
+- Search for the second video: 🔍 next to the link field searches YouTube (your words, or this video's title when the field is empty or holds a link) and lists videos with picture, channel and length; a click picks one. / Пошук другого відео: 🔍 біля поля посилання шукає на YouTube (ваші слова, або назву цього відео, якщо поле порожнє чи містить посилання) і показує відео з картинкою, каналом і тривалістю; клік вибирає.
+- From the Dual Listening player, for the YouTube video: skip −30/−5/+5/+30 s; A–B repeat (A, B, clear, 🔁); "MP3 A–B" records exactly from A to B and stops by itself. / З плеєра Dual Listening для YouTube-відео: перемотка −30/−5/+5/+30 с; повтор A–B (A, B, скинути, 🔁); «MP3 A–B» записує рівно від A до B і зупиняється сам.
+- Mixer (under "Mixer"): position of each track from left to right, mute and solo, balance, mono, keep voice pitch, presets (split, soft, together, main left, main right), output level meters, reset. A third source button "LR" takes a track in stereo. / Мікшер (розділ «Мікшер»): позиція кожної доріжки зліва направо, без звуку і соло, баланс, моно, збереження висоти голосу, пресети (розділено, м'яко, разом, головний лівий, головний правий), індикатори рівня, скидання. Третя кнопка джерела «LR» бере доріжку в стерео.
+- Another video can run at its own speed (0.5–2×, e.g. 25 fps against 23.976), and the second player can be shown at any time during stereo. / Інше відео може мати власну швидкість (0,5–2×, напр. 25 кадрів/с проти 23,976), а другий програвач можна показати будь-коли під час стерео.
+
+## 3.11.0
+- Second track from another YouTube video: paste a link (youtube.com, youtu.be, Shorts, live, or a video ID) under the channels and press "Choose". That video plays hidden in the right channel; its tracks appear in the right list. An offset slider (±120 s, step 0.5 s; a ?t= time code sets it) shifts the other video; while it has not started yet or has ended, its channel is silent. ✕ returns to this video's tracks. Works also for videos with a single audio track. / Друга доріжка з іншого відео YouTube: вставте посилання (youtube.com, youtu.be, Shorts, трансляція або ID відео) під каналами й натисніть «Вибрати». Те відео грає приховано в правому каналі, його доріжки з'являються в правому списку. Повзунок зсуву (±120 с, крок 0,5 с; часова мітка ?t= задає його) зміщує інше відео; поки воно ще не почалося або вже закінчилося, його канал мовчить. ✕ повертає доріжки цього відео. Працює й для відео з однією аудіодоріжкою.
+
 ## 3.10.2
 - When an ad blocker blocks YouTube's own requests, the panel is not shown; instead it asks to turn the blocker off for youtube.com (with a "Check again" button). / Якщо блокувальник реклами блокує запити самого YouTube, панель не показується; натомість з'являється прохання вимкнути його для youtube.com (з кнопкою «Перевірити ще раз»).
 - Phone: the stopwatch icon in the speed row no longer covers the "−" button. / Телефон: значок секундоміра в рядку швидкості більше не налазить на кнопку «−».
