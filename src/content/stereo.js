@@ -62,7 +62,8 @@
   // A select value for "whatever track the player plays": a video whose player lists no
   // audio tracks, or the default track of another video.
   const ANY = '*';
-  const { parseVideoLink } = globalThis.bilingualVideoLink;
+  const { parseVideoLink, searchResults, initialDataFromHtml } = globalThis.bilingualVideoLink;
+  const mixer = globalThis.bilingualMix;
 
   function describe(track) {
     if (!track || typeof track !== 'object') return null;
@@ -195,7 +196,7 @@
 
     const value = document.createElement('output');
     function display(number) {
-      const formatted = number + suffix;
+      const formatted = typeof suffix === 'function' ? suffix(number) : number + suffix;
       if (Number(slider.value) !== number) slider.value = number;
       if (value.textContent !== formatted) {
         value.textContent = formatted;
@@ -334,8 +335,23 @@
       .other-pick input{flex:1;min-width:0;box-sizing:border-box;min-height:34px;border:1px solid var(--yt-spec-10-percent-layer,#888);
         border-radius:7px;padding:4px 8px;background:var(--yt-spec-base-background,#fff);color:inherit;font:inherit}
       .other-title{overflow-wrap:anywhere;color:var(--yt-spec-text-secondary,#555)}
-      .other-offset{grid-template-columns:58px 26px minmax(0,1fr) 26px 7ch}
-      @media(pointer:coarse){.other-pick input{min-height:44px}.other-offset{grid-template-columns:44px 40px minmax(0,1fr) 40px 7ch}}
+      .other-offset,.other-speed{grid-template-columns:58px 26px minmax(0,1fr) 26px 7ch}
+      .search-results{display:grid;gap:4px;max-height:360px;overflow:auto}
+      .search-results button{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;align-items:center;text-align:start;padding:4px}
+      .search-results img{width:96px;height:54px;object-fit:cover;border-radius:4px;background:#0002}
+      .search-results small{display:block;color:var(--yt-spec-text-secondary,#555)}
+      .transport{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+      .transport [aria-pressed="true"],.mixer [aria-pressed="true"]{background:#176139;color:white}
+      .transport output{font-variant-numeric:tabular-nums;color:var(--yt-spec-text-secondary,#555)}
+      .mixer{flex:1 0 100%}
+      .mixer summary{cursor:pointer;font-weight:600;padding:4px 0}
+      .mixer-body{display:grid;gap:8px;padding-top:6px}
+      .mixer-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+      .mixer .volume{grid-template-columns:auto 26px minmax(0,1fr) 26px 5ch}
+      .mixer .track-name{font-size:12px;color:var(--yt-spec-text-secondary,#555);overflow-wrap:anywhere}
+      .meters{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:center}
+      .meters meter{width:100%}
+      @media(pointer:coarse){.other-pick input{min-height:44px}.mixer .volume{grid-template-columns:auto 40px minmax(0,1fr) 40px 5ch}.other-offset,.other-speed{grid-template-columns:44px 40px minmax(0,1fr) 40px 7ch}}
     `;
     const section = document.createElement('section');
     section.setAttribute('aria-label', ui('Стереодоріжки YouTube'));
@@ -377,7 +393,9 @@
       const pick = document.createElement('div');
       pick.className = 'pick';
       pick.setAttribute('role', 'group');
-      const buttons = ['L', 'R'].map((letter, side) => {
+      const sides = [0, 1, 'stereo'];
+      const buttons = ['L', 'R', 'LR'].map((letter, n) => {
+        const side = sides[n];
         const key = document.createElement('button');
         key.type = 'button';
         key.textContent = letter;
@@ -385,8 +403,8 @@
         key.addEventListener('click', () => {
           if (inputs[index] === side) return;
           inputs[index] = side;
-          buttons.forEach((item, n) => item.setAttribute('aria-pressed', String(inputs[index] === n)));
-          if (session) routeInput(session.channels[index], inputs[index]);
+          buttons.forEach((item, i) => item.setAttribute('aria-pressed', String(inputs[index] === sides[i])));
+          if (session) routeInput(session, session.channels[index], inputs[index]);
         });
         return key;
       });
@@ -407,7 +425,8 @@
         ed.title = phrase((t, channel) => t('Список пріоритетів · ') + channel(side));
         ed.setAttribute('aria-label', ed.title);
         buttons.forEach((key, source) => {
-          key.title = phrase(t => t(source === 0 ? 'Лівий' : 'Правий') + t(' канал цієї аудіодоріжки'));
+          key.title = source === 2 ? phrase(t => t('Обидва канали доріжки (стерео)'))
+            : phrase(t => t(source === 0 ? 'Лівий' : 'Правий') + t(' канал цієї аудіодоріжки'));
           key.setAttribute('aria-label', key.title);
         });
       });
@@ -476,7 +495,7 @@
     swap.addEventListener('click', () => {
       panel.swapped = !panel.swapped;
       swap.setAttribute('aria-pressed', String(panel.swapped));
-      if (session) routeOutputs(session, panel.swapped);
+      if (session) applyMix(session);
       updateLabels(panel);
     });
     const pair = document.createElement('div');
@@ -506,7 +525,71 @@
     otherClear.title = ui('Прибрати інше відео');
     otherClear.setAttribute('aria-label', otherClear.title);
     otherClear.hidden = true;
-    otherPick.append(otherInput, otherApply, otherClear);
+    const otherSearch = document.createElement('button');
+    otherSearch.type = 'button';
+    otherSearch.className = 'other-video-search';
+    otherSearch.textContent = '🔍';
+    otherSearch.title = ui('Шукати на YouTube');
+    otherSearch.setAttribute('aria-label', otherSearch.title);
+    const results = document.createElement('div');
+    results.className = 'search-results';
+    results.setAttribute('role', 'list');
+    results.hidden = true;
+    otherPick.append(otherInput, otherApply, otherSearch, otherClear);
+    let searchRequest;
+    async function searchOther() {
+      searchRequest?.abort();
+      const controller = new AbortController();
+      searchRequest = controller;
+      let query = otherInput.value.trim();
+      if (!query || parseVideoLink(query)) {
+        // Without words to look for, look for this video's title (e.g. another dub of it).
+        const data = document.querySelector('#movie_player')?.getVideoData?.();
+        query = data?.title || document.title.replace(/ - YouTube$/, '');
+      }
+      results.hidden = false;
+      results.replaceChildren(Object.assign(document.createElement('p'), {textContent: ui('Шукаємо…')}));
+      let list;
+      try {
+        list = (await searchYouTube(query, controller.signal)).filter(item => item.id !== page?.id);
+      } catch {
+        if (controller.signal.aborted) return;
+        list = null;
+      }
+      if (searchRequest !== controller) return;
+      if (!list?.length) {
+        results.replaceChildren(Object.assign(document.createElement('p'),
+          {textContent: list ? ui('Нічого не знайдено.') : ui('Пошук не вдався.')}));
+        return;
+      }
+      results.replaceChildren(...list.map(item => {
+        const choice = document.createElement('button');
+        choice.type = 'button';
+        choice.dataset.id = item.id;
+        choice.setAttribute('role', 'listitem');
+        const picture = document.createElement('img');
+        picture.alt = '';
+        picture.loading = 'lazy';
+        picture.referrerPolicy = 'no-referrer';
+        if (item.thumbnail) picture.src = item.thumbnail;
+        const words = document.createElement('span');
+        const title = document.createElement('bdi');
+        title.textContent = item.title;
+        const details = document.createElement('small');
+        details.textContent = [item.channel, item.length].filter(Boolean).join(' · ');
+        words.append(title, details);
+        choice.append(picture, words);
+        choice.addEventListener('click', () => {
+          otherInput.value = 'https://youtu.be/' + item.id;
+          results.hidden = true;
+          results.replaceChildren();
+          notice(panel.status, '');
+          setExternal(panel, { id: item.id, start: 0 });
+        });
+        return choice;
+      }));
+    }
+    otherSearch.addEventListener('click', () => { void searchOther(); });
     otherLabel.append(otherCaption);
     const otherTitle = document.createElement('span');
     otherTitle.className = 'other-title';
@@ -516,7 +599,12 @@
     });
     offset.row.classList.add('other-offset');
     offset.row.hidden = true;
-    other.append(otherLabel, otherPick, otherTitle, offset.row);
+    const otherSpeed = adjustment(t => t('Власна швидкість іншого відео'), '×', 0.5, 2, 0.001, 1, 'x', value => {
+      if (panel.external) panel.external.speed = value;
+    });
+    otherSpeed.row.classList.add('other-speed');
+    otherSpeed.row.hidden = true;
+    other.append(otherLabel, otherPick, results, otherTitle, offset.row, otherSpeed.row);
     function chooseOther() {
       const link = parseVideoLink(otherInput.value);
       if (!link) {
@@ -536,7 +624,7 @@
     });
     function showExternal() {
       const external = panel.external;
-      otherClear.hidden = offset.row.hidden = !external;
+      otherClear.hidden = offset.row.hidden = otherSpeed.row.hidden = !external;
       otherTitle.hidden = !external;
       // Priority lists choose among this video's tracks only.
       edButtons[1].hidden = Boolean(external);
@@ -546,6 +634,7 @@
       offset.slider.min = -reach;
       offset.slider.max = reach;
       offset.display(external.offset);
+      otherSpeed.display(external.speed ?? 1);
     }
     const ukButton = document.createElement('button');
     ukButton.type = 'button';
@@ -661,6 +750,9 @@
             if (text && !placeholders.has(text)) log.push({ start: now, end: now + 100, text, open: true });
           });
         };
+        const ab = panel.ab;
+        const abOnly = ab.mp3 && Number.isFinite(ab.a) && Number.isFinite(ab.b) && ab.b > ab.a;
+        if (abOnly) seekMain(player, video, ab.a);
         mp3.disabled = true;
         let recorder;
         try {
@@ -673,6 +765,7 @@
             },
             finished: (success, seconds, saved) => {
           panel.stopMp3 = null;
+          panel.abRecording = false;
           clearInterval(timer);
           mp3.textContent = ui('MP3 із субтитрами');
           if (!success) { briefNotice(mp3Status, ui('Запис не містить звуку.')); return; }
@@ -700,6 +793,7 @@
           mp3.disabled = false;
         }
         panel.stopMp3 = recorder.stop;
+        panel.abRecording = abOnly;
         mp3.textContent = ui('Зберегти MP3');
         const describe = () => {
           const total = Math.round(recorder.seconds);
@@ -787,7 +881,8 @@
     globals.append(master.row, speed.row);
     const adHint = document.createElement('p');
     adHint.setAttribute('role', 'status');
-    controls.append(pair, other, globals, button, mute, showPlayer, captions, dual, mp3);
+    const tools = dualTools(panel_ => panel_, () => panel);
+    controls.append(pair, other, tools.transport, tools.mixer, globals, button, mute, showPlayer, captions, dual, mp3);
     const status = document.createElement('p');
     status.setAttribute('role', 'status');
     header.append(heading, ukButton, brand);
@@ -814,7 +909,8 @@
     speaker.addEventListener('click', toggleMute);
     mute.addEventListener('click', toggleMute);
     refreshLabels.push(labelNextRate, speed.relabel, master.relabel);
-    panel = { refreshLabels, channelAdjustments, host, section, speaker, displayMute, brand, enabled: preferences.panelEnabled, speed, master, adHint, ukButton, ukrainianSubtitles: preferences.ukrainianSubtitles, swapped: false, external: null, showExternal, modes, edButtons, heading, channelLabels, selects, volumes, inputs, button, mute, showPlayer, captions, subtitles, rows, status, signature: '' };
+    panel = { refreshLabels, channelAdjustments, host, section, speaker, displayMute, brand, enabled: preferences.panelEnabled, speed, master, adHint, ukButton, ukrainianSubtitles: preferences.ukrainianSubtitles, swapped: false, external: null, showExternal, mix: mixer.defaults(), ab: { a: null, b: null, loop: false, mp3: false },
+      tools, mp3Button: mp3, modes, edButtons, heading, channelLabels, selects, volumes, inputs, button, mute, showPlayer, captions, subtitles, rows, status, signature: '' };
     brand.addEventListener('click', () => {
       if (!preferencesReady || page?.panel !== panel) return;
       const enabled = !panel.enabled;
@@ -837,7 +933,7 @@
         }
       } else start(selects.map(select => select.value));
     });
-    refreshLabels.push(offset.relabel);
+    refreshLabels.push(offset.relabel, otherSpeed.relabel, ...tools.relabel);
     for (const select of selects) select.addEventListener('change', () => {
       notice(panel.status, '');
       select.dataset.userSelected = 'true';
@@ -872,12 +968,304 @@
     if (held && held.paused && !held.ended) void held.play().catch(() => {});
   }
 
+  function seekMain(player, video, time) {
+    const end = Number.isFinite(video.duration) && video.duration > 0 ? video.duration - 0.1 : Infinity;
+    const target = Math.max(0, Math.min(end, time));
+    if (typeof player?.seekTo === 'function') {
+      try { player.seekTo(target, true); return; } catch { /* Use the element. */ }
+    }
+    video.currentTime = target;
+  }
+
+  function mainMedia() {
+    const player = document.querySelector('#movie_player');
+    return { player, video: player?.querySelector('video.html5-main-video') };
+  }
+
+  // YouTube's own search, as the page itself asks it; the results page as a fallback.
+  async function searchYouTube(query, signal) {
+    const config = window.ytcfg;
+    const get = key => {
+      try { return config?.get?.(key) ?? config?.data_?.[key]; } catch { return undefined; }
+    };
+    const mobile = location.hostname === 'm.youtube.com';
+    const context = get('INNERTUBE_CONTEXT') ?? { client: { clientName: mobile ? 'MWEB' : 'WEB',
+      clientVersion: get('INNERTUBE_CLIENT_VERSION') ?? '2.20251201.00.00', hl: (preferences.locale || 'en').split('-')[0] } };
+    try {
+      const url = new URL('/youtubei/v1/search', location.origin);
+      url.searchParams.set('prettyPrint', 'false');
+      const key = get('INNERTUBE_API_KEY');
+      if (typeof key === 'string' && key) url.searchParams.set('key', key);
+      const answer = await fetch(url, { method: 'POST', credentials: 'same-origin', signal,
+        headers: { 'content-type': 'application/json' }, body: JSON.stringify({ context, query, params: 'EgIQAQ==' }) });
+      if (answer.ok) {
+        const list = searchResults(await answer.json());
+        if (list.length) return list;
+      }
+    } catch (error) {
+      if (signal.aborted) throw error;
+    }
+    const page = await fetch('/results?search_query=' + encodeURIComponent(query), { credentials: 'same-origin', signal });
+    if (!page.ok) throw new Error('search ' + page.status);
+    return searchResults(initialDataFromHtml(await page.text()));
+  }
+
+  // The Dual Listening player's tools for the YouTube video: skip buttons, A–B repeat
+  // and MP3 of A–B only (transport), and the mixer.
+  function dualTools(_, current) {
+    const button = (text, className, title) => {
+      const key = document.createElement('button');
+      key.type = 'button';
+      key.textContent = text;
+      if (className) key.className = className;
+      if (title) {
+        key.title = ui(title);
+        key.setAttribute('aria-label', key.title);
+      }
+      return key;
+    };
+    const toggle = (key, on) => key.setAttribute('aria-pressed', String(Boolean(on)));
+    const transport = document.createElement('div');
+    transport.className = 'transport captions';
+    const skips = [[-30, '−30 с', 'Назад 30 с'], [-5, '−5 с', 'Назад 5 с'], [5, '+5 с', 'Вперед 5 с'], [30, '+30 с', 'Вперед 30 с']]
+      .map(([seconds, text, title]) => {
+        const key = button(text.replace('с', 's'), '', title);
+        key.dataset.skip = String(seconds);
+        key.addEventListener('click', () => {
+          const { player, video } = mainMedia();
+          if (video) seekMain(player, video, video.currentTime + seconds);
+        });
+        return key;
+      });
+    const markA = button('A', 'mark-a', 'Точка A');
+    const markB = button('B', 'mark-b', 'Точка B');
+    const clearAB = button('A–B ✕', 'clear-ab', 'Скинути A–B');
+    const loop = button('🔁', 'loop', 'Повтор');
+    const mp3AB = button('MP3 A–B', 'mp3-ab', 'MP3 лише A–B');
+    const info = document.createElement('output');
+    info.className = 'ab-info';
+    function showAB() {
+      const { ab } = current();
+      const parts = [];
+      if (Number.isFinite(ab.a)) parts.push('A ' + mixer.formatTime(ab.a));
+      if (Number.isFinite(ab.b)) parts.push('B ' + mixer.formatTime(ab.b));
+      info.textContent = parts.join(' – ');
+      toggle(loop, ab.loop);
+      toggle(mp3AB, ab.mp3);
+      toggle(markA, Number.isFinite(ab.a));
+      toggle(markB, Number.isFinite(ab.b));
+    }
+    markA.addEventListener('click', () => {
+      const { ab, status } = current();
+      const { video } = mainMedia();
+      if (!video) return;
+      ab.a = video.currentTime;
+      if (Number.isFinite(ab.b) && ab.b <= ab.a) ab.b = null;
+      notice(status, '');
+      showAB();
+    });
+    markB.addEventListener('click', () => {
+      const { ab, status } = current();
+      const { video } = mainMedia();
+      if (!video) return;
+      const start = Number.isFinite(ab.a) ? ab.a : 0;
+      if (video.currentTime <= start + 0.2) {
+        briefNotice(status, ui('Точка B має бути після точки A.'));
+        return;
+      }
+      ab.a = start;
+      ab.b = video.currentTime;
+      ab.loop = true;
+      showAB();
+    });
+    clearAB.addEventListener('click', () => {
+      Object.assign(current().ab, { a: null, b: null, loop: false });
+      showAB();
+    });
+    loop.addEventListener('click', () => {
+      const { ab } = current();
+      ab.loop = !ab.loop;
+      showAB();
+    });
+    mp3AB.addEventListener('click', () => {
+      const { ab } = current();
+      ab.mp3 = !ab.mp3;
+      showAB();
+    });
+    transport.append(...skips, markA, markB, clearAB, loop, info, mp3AB);
+
+    // Mixer.
+    const details = document.createElement('details');
+    details.className = 'mixer captions';
+    const summary = document.createElement('summary');
+    summary.textContent = ui('Мікшер');
+    const body = document.createElement('div');
+    body.className = 'mixer-body';
+    const panText = value => value === 0 ? 'C' : value <= -100 ? 'L' : value >= 100 ? 'R' : (value < 0 ? 'L' : 'R') + Math.abs(value);
+    const changed = () => {
+      const panel = current();
+      if (session?.panel === panel) applyMix(session);
+      showMix();
+    };
+    const channels = [0, 1].map(index => {
+      const pan = adjustment((t, channel) => channel(current()?.swapped ? 1 - index : index) + ' ↔', '↔', -100, 100, 5,
+        index ? 100 : -100, panText, value => {
+          current().mix.pans[index] = value / 100;
+          changed();
+        });
+      pan.row.classList.add('pan-' + index);
+      const mute = button('🔇', 'mute-' + index, 'Без звуку');
+      const solo = button('S', 'solo-' + index, 'Соло');
+      mute.addEventListener('click', () => {
+        const { mix } = current();
+        mix.muted[index] = !mix.muted[index];
+        changed();
+      });
+      solo.addEventListener('click', () => {
+        const { mix } = current();
+        mix.solo[index] = !mix.solo[index];
+        changed();
+      });
+      pan.prefix.prepend(mute, solo);
+      // The track this row places, by its name in the list above.
+      const name = document.createElement('div');
+      name.className = 'track-name';
+      return { pan, mute, solo, name };
+    });
+    const balance = adjustment(t => t('Баланс'), '⚖', -100, 100, 5, 0, panText, value => {
+      current().mix.balance = value / 100;
+      changed();
+    });
+    balance.row.classList.add('balance');
+    const mono = button(ui('Моно'), 'mono');
+    mono.addEventListener('click', () => {
+      const { mix } = current();
+      mix.mono = !mix.mono;
+      changed();
+    });
+    const pitch = button(ui('Зберігати висоту голосу'), 'pitch');
+    pitch.addEventListener('click', () => {
+      const { mix } = current();
+      mix.preservePitch = !mix.preservePitch;
+      changed();
+    });
+    const presets = [['split', 'Розділено'], ['soft', 'М’яко'], ['together', 'Разом'], ['mainLeft', 'Головний лівий'],
+      ['mainRight', 'Головний правий']].map(([name, label]) => {
+      const key = button(ui(label));
+      key.dataset.preset = name;
+      key.addEventListener('click', () => {
+        const panel = current();
+        const result = mixer.applyPreset(panel.mix, name);
+        panel.mix = result.mix;
+        result.volumes?.forEach((value, i) => {
+          panel.volumes[i].value = value;
+          panel.channelAdjustments[i].display(value);
+        });
+        changed();
+      });
+      return key;
+    });
+    const reset = button(ui('Скинути мікшер'), 'mixer-reset');
+    reset.addEventListener('click', () => {
+      const panel = current();
+      panel.mix = mixer.defaults();
+      panel.volumes.forEach((slider, i) => {
+        slider.value = 100;
+        panel.channelAdjustments[i].display(100);
+      });
+      changed();
+    });
+    const meterRow = document.createElement('div');
+    meterRow.className = 'meters';
+    meterRow.title = ui('Рівень виходу');
+    const meters = ['left', 'right'].map(side => {
+      const meter = document.createElement('meter');
+      Object.assign(meter, { min: 0, max: 1, value: 0, className: 'meter-' + side });
+      return meter;
+    });
+    meterRow.append('L', meters[0], 'R', meters[1]);
+    const switches = document.createElement('div');
+    switches.className = 'mixer-row';
+    switches.append(mono, pitch, reset);
+    const presetRow = document.createElement('div');
+    presetRow.className = 'mixer-row';
+    presetRow.append(...presets);
+    body.append(...channels.flatMap(item => [item.name, item.pan.row]), balance.row, switches, presetRow, meterRow);
+    details.append(summary, body);
+    function showMix() {
+      const { mix } = current();
+      channels.forEach(({ pan, mute, solo }, index) => {
+        pan.display(Math.round(mix.pans[index] * 100));
+        toggle(mute, mix.muted[index]);
+        toggle(solo, mix.solo[index]);
+      });
+      balance.display(Math.round(mix.balance * 100));
+      toggle(mono, mix.mono);
+      toggle(pitch, mix.preservePitch);
+      showNames();
+    }
+    function showNames() {
+      const panel = current();
+      channels.forEach(({ name }, index) => {
+        const text = panel.selects[index].selectedOptions[0]?.textContent.split(' / ')[0] ?? '';
+        if (name.textContent !== text) name.textContent = text;
+      });
+    }
+    function showLevels(values) {
+      meters.forEach((meter, i) => {
+        const value = Math.round((values?.[i] ?? 0) * 1000) / 1000;
+        if (meter.value !== value) meter.value = value;
+      });
+    }
+    // The panel object is made after these controls; fill them in once it exists.
+    queueMicrotask(() => { if (current()) { showMix(); showAB(); } });
+    return { transport, mixer: details, showAB, showMix, showLevels, showNames,
+      relabel: [...channels.map(item => item.pan.relabel), balance.relabel] };
+  }
+
+  // Places both channels in the output (mixer matrix: position, mute, solo, swap, mono, balance).
+  function applyMix(running) {
+    const { panel } = running;
+    running.channels.forEach((channel, index) => {
+      const rows = mixer.channelMatrix(panel.mix, index, channel.side, panel.swapped);
+      channel.matrix.forEach((row, out) => row.forEach((node, input) => { node.gain.value = rows[out][input]; }));
+    });
+  }
+
+  // Peak level of each side of the output since the last call.
+  function outputLevels(running) {
+    if (!running.analysers) return [0, 0];
+    return running.analysers.map(analyser => {
+      const data = running.levelBuffer ??= new Float32Array(analyser.fftSize);
+      analyser.getFloatTimeDomainData(data);
+      let peak = 0;
+      for (const sample of data) peak = Math.max(peak, Math.abs(sample));
+      return Math.min(1, peak);
+    });
+  }
+
+  // A–B repeat and the end of an A–B recording, checked on every time update.
+  function checkLoop(panel, player, video) {
+    const ab = panel.ab;
+    if (!video || isAd(player) || video.seeking) return;
+    const t = video.currentTime;
+    if (panel.abRecording && Number.isFinite(ab.b) && t >= ab.b) {
+      panel.abRecording = false;
+      panel.stopMp3?.(null);
+    }
+    if (!ab.loop) return;
+    const target = mixer.loopTarget(t, ab.a, ab.b, video.ended);
+    if (target === null) return;
+    seekMain(player, video, target);
+    if (video.paused && video.ended) void video.play().catch(() => {});
+  }
+
   // Use another video (link: {id, start}) or, with null, this video again for the second track.
   function setExternal(panel, link) {
     const held = session?.startupHold;
     const running = Boolean(session);
     stop();
-    panel.external = link ? { id: link.id, offset: link.start } : null;
+    panel.external = link ? { id: link.id, offset: link.start, speed: 1 } : null;
     panel.externalTracks = null;
     panel.externalTitle = '';
     delete panel.selects[1].dataset.userSelected;
@@ -1524,13 +1912,15 @@
     channel.input.disconnect();
     channel.splitter.disconnect();
     channel.gain.disconnect();
+    channel.matrix.flat().forEach(node => node.disconnect());
   }
 
   function stop(message = '', keep = false) {
     if (!session) return;
     const running = session;
     session = null;
-    running.merger.disconnect(running.context.destination);
+    running.merger.disconnect();
+    running.panel.tools.showLevels(null);
     if (running.otherVideo && running.otherVideo !== running.mainVideo) running.otherVideo.pause();
     running.panel.stopMp3?.();
     running.frame?.remove();
@@ -1552,38 +1942,28 @@
     else notice(running.panel.status, '');
   }
 
-  function routeInput(channel, side) {
-    channel.input.disconnect();
-    channel.splitter.disconnect();
-    if (side === -1) {
-      channel.input.connect(channel.gain);
-    } else {
-      channel.input.connect(channel.splitter);
-      channel.splitter.connect(channel.gain, side, 0);
-    }
+  function routeInput(running, channel, side) {
+    channel.side = side;
+    applyMix(running);
   }
 
-  function routeOutputs(running, swapped) {
-    running.channels.forEach(({ gain }, index) => {
-      gain.disconnect();
-      gain.connect(running.merger, 0, swapped ? 1 - index : index);
-    });
-  }
-
-  function gainChannel(context, output, index, side = -1) {
-    const gain = context.createGain();
-    gain.channelCount = 1;
-    gain.channelCountMode = 'explicit';
-    gain.channelInterpretation = 'speakers';
+  // One channel: input → level (gain) → its two sides → a 2×2 matrix → the stereo output.
+  function gainChannel(context, output, side = 0) {
+    const stereo = node => Object.assign(node, { channelCount: 2, channelCountMode: 'explicit', channelInterpretation: 'speakers' });
+    const gain = stereo(context.createGain());
     gain.gain.value = 0;
-    gain.connect(output, 0, index);
-    const input = context.createGain();
-    input.channelCount = 2;
-    input.channelCountMode = 'explicit';
-    input.channelInterpretation = 'speakers';
-    const channel = { gain, input, splitter: context.createChannelSplitter(2) };
-    routeInput(channel, side);
-    return channel;
+    const input = stereo(context.createGain());
+    input.connect(gain);
+    const splitter = context.createChannelSplitter(2);
+    gain.connect(splitter);
+    const matrix = [0, 1].map(out => [0, 1].map(source => {
+      const node = context.createGain();
+      node.gain.value = 0;
+      splitter.connect(node, source);
+      node.connect(output, 0, out);
+      return node;
+    }));
+    return { gain, input, splitter, matrix, side };
   }
 
   function capture(channel, video, context) {
@@ -1669,10 +2049,20 @@
       route, originalTrack: currentTrack(player),
       external: panel.external,
       merger,
-      channels: panel.inputs.map((side, index) => gainChannel(context, merger, panel.swapped ? 1 - index : index, side)),
+      channels: panel.inputs.map(side => gainChannel(context, merger, side)),
       deadline: performance.now() + sourceTimeout,
       sync: {}
     };
+    applyMix(running);
+    // Level meters of the two output sides.
+    const meterSplit = context.createChannelSplitter(2);
+    merger.connect(meterSplit);
+    running.analysers = [0, 1].map(side => {
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 2048;
+      meterSplit.connect(analyser, side);
+      return analyser;
+    });
     running.volumeChanged = () => {
       if (session !== running) return;
       const muted = playerMuted(player, video);
@@ -1725,6 +2115,10 @@
 
   function externalOffset(running) {
     return running.external?.offset ?? 0;
+  }
+
+  function externalSpeed(running) {
+    return running.external?.speed ?? 1;
   }
 
   function loadFrame(running, mode) {
@@ -1950,7 +2344,7 @@
   // Keeps the other element at the main time plus offset (another video can be shifted).
   // While that time falls before the start or after the end of the other video, the other
   // element waits silently (state.outside) and counts as aligned.
-  function align(main, other, state, now, offset = 0) {
+  function align(main, other, state, now, offset = 0, speed = 1) {
     if (main.paused || main.ended || main.seeking || main.readyState < 2) {
       state.locked = false;
       state.outside = '';
@@ -1962,7 +2356,7 @@
       state.locked = false;
       state.nextSeek = 0;
     }
-    const target = main.currentTime + offset;
+    const target = mixer.otherTime(main.currentTime, offset, speed);
     state.outside = target < 0 ? 'before' : other.readyState >= 1 && target >= mediaDuration(other) - 0.05 ? 'after' : '';
     if (state.outside) {
       state.locked = false;
@@ -1991,7 +2385,7 @@
       state.locked = false;
       if (now >= state.nextSeek) {
         seekOther(other, target);
-        other.playbackRate = main.playbackRate;
+        other.playbackRate = Math.min(4, Math.max(0.25, main.playbackRate * speed));
         state.nextSeek = now + 900;
       }
       if (other.paused) void other.play().catch(() => {});
@@ -1999,7 +2393,7 @@
     }
 
     const correction = distance > 0.06 ? Math.max(-0.12, Math.min(0.12, drift * 0.3)) : 0;
-    other.playbackRate = Math.min(4, Math.max(0.25, main.playbackRate + correction));
+    other.playbackRate = Math.min(4, Math.max(0.25, main.playbackRate * speed + correction));
     if (other.paused) void other.play().catch(() => {});
     if (other.paused || other.readyState < 2) return false;
     if (distance <= 0.32) state.locked = true;
@@ -2045,7 +2439,7 @@
     const other = running.otherVideo;
     if (other && !running.otherAd) {
       other.pause();
-      seekOther(other, Math.max(0, main.currentTime + externalOffset(running)));
+      seekOther(other, Math.max(0, mixer.otherTime(main.currentTime, externalOffset(running), externalSpeed(running))));
     }
     return true;
   }
@@ -2173,7 +2567,7 @@
     running.otherVideo = needsSecond ? otherVideo : null;
     if (needsSecond && otherVideo) otherVideo.muted = true;
     if (!otherAd) running.adProgress = null;
-    panel.showPlayer.hidden = !frame || (!otherAd && !running.frameVisible);
+    panel.showPlayer.hidden = !frame;
 
     const sourceReady = !needsSecond || (running.audio ? !running.audio.error : otherTrack);
     if (!otherVideo || !sourceReady || otherAd) {
@@ -2248,7 +2642,7 @@
     if (!otherSelected) setTrack(otherPlayer, otherTrack.id);
     if (running.startupHold) {
       panel.status.textContent = ui('Початкова пауза. Завантажуємо обидві аудіодоріжки…');
-      if (!mainSelected || !otherSelected || !prepareStartup(mainVideo, otherVideo, externalOffset(running))) {
+      if (!mainSelected || !otherSelected || !prepareStartup(mainVideo, otherVideo, externalOffset(running), externalSpeed(running))) {
         if (online && performance.now() > running.deadline) {
           if (needsSecond) nextSource(running);
           else stop(ui('Не вдалося підготувати звук. Відео на паузі.'));
@@ -2276,7 +2670,7 @@
       running.deadline = performance.now() + sourceTimeout;
       return;
     }
-    const aligned = !needsSecond || align(mainVideo, otherVideo, running.sync, performance.now(), externalOffset(running));
+    const aligned = !needsSecond || align(mainVideo, otherVideo, running.sync, performance.now(), externalOffset(running), externalSpeed(running));
     const mainReady = captureForMix(running, mainChannel, mainVideo);
     // A paused element may give no audio to capture (Firefox): one that waits outside the
     // other video's time span is silent anyway.
@@ -2306,12 +2700,12 @@
       : ui('Очікуємо завантаження та синхронізації доріжок…'));
   }
 
-  function prepareStartup(main, other, offset = 0) {
+  function prepareStartup(main, other, offset = 0, speed = 1) {
     let outside = false;
     if (other !== main) {
       if (!other.paused) other.pause();
       if (other.readyState < 1 || other.seeking) return false;
-      const wanted = main.currentTime + offset;
+      const wanted = mixer.otherTime(main.currentTime, offset, speed);
       const target = Math.min(Math.max(wanted, 0), mediaDuration(other));
       outside = target !== wanted;
       if (Math.abs(target - other.currentTime) > 0.12) {
@@ -2458,6 +2852,16 @@
     const player = document.querySelector('#movie_player');
     refreshPanel(player);
     if (!page.panel.enabled) return;
+    const mainVideo = player?.querySelector('video.html5-main-video');
+    checkLoop(page.panel, player, mainVideo);
+    const pitch = page.panel.mix.preservePitch;
+    for (const media of [mainVideo, session?.otherVideo]) {
+      if (media && media.preservesPitch !== pitch) media.preservesPitch = pitch;
+    }
+    if (page.panel.section.querySelector('details.mixer[open]')) {
+      page.panel.tools.showLevels(session ? outputLevels(session) : null);
+      page.panel.tools.showNames();
+    }
     if (!session && preferencesReady) autoStartStereo(page, player, start);
     renderSubtitles(page.panel, player);
     if (session) {
@@ -2479,6 +2883,11 @@
       refreshPanel(player);
       autoStartStereo(page, player, start);
     }
+  }, true);
+  document.addEventListener('timeupdate', event => {
+    if (!page?.panel.enabled) return;
+    const { player, video } = mainMedia();
+    if (event.target === video) checkLoop(page.panel, player, video);
   }, true);
   document.addEventListener('volumechange', event => {
     if (!page || session) return;

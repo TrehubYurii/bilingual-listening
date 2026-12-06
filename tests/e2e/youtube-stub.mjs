@@ -109,7 +109,7 @@ export function wav(seconds = 20, rate = 44100) {
 
 // Set requirePot to answer subtitle requests without a "pot" token with an empty body,
 // as YouTube now does.
-let longWav;
+let longWav, shortWav;
 export const stubOptions = { requirePot: false };
 
 // Media answers byte ranges, as YouTube's servers do, so that the players can seek.
@@ -129,7 +129,7 @@ export function respond(url, range) {
   // or, when the user chose one, of another video.
   const id = pathname === '/watch' ? searchParams.get('v') : pathname.match(/^\/embed\/([\w-]{11})$/)?.[1];
   if (id === VIDEO_ID || id === OTHER_ID) return { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': csp }, body: html(page, id) };
-  if (pathname === '/media.wav') return { status: 200, headers: { 'content-type': 'audio/wav' }, body: wav() };
+  if (pathname === '/media.wav') return media(shortWav ??= wav(), range);
   if (pathname === '/media-long.wav') return media(longWav ??= wav(40), range);
   if (pathname === '/api/timedtext') {
     if (stubOptions.requirePot && !searchParams.get('pot')) return { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' }, body: '' };
@@ -138,6 +138,12 @@ export function respond(url, range) {
       segs: [{ utf8: uk ? ['Доброго ранку.', 'Як справи?', 'Усе добре.'][i] : ['Good morning.', 'How are you?', 'All is well.'][i] }] }));
     return { status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ events }) };
   }
+  // Search (the panel's search for the second video): one result, the other video.
+  if (pathname === '/youtubei/v1/search') return { status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify({
+    contents: { twoColumnSearchResultsRenderer: { primaryContents: { sectionListRenderer: { contents: [{ itemSectionRenderer: { contents: [
+      { videoRenderer: { videoId: OTHER_ID, title: { runs: [{ text: 'Other stub video' }] }, ownerText: { runs: [{ text: 'Stub channel' }] },
+        lengthText: { simpleText: '0:40' }, thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/' + OTHER_ID + '/default.jpg' }] } } }
+    ] } }] } } } } }) };
   // YouTube's own logging and ad endpoints, which ad blockers filter; the extension probes them.
   if (pathname === '/generate_204' || /^\/(youtubei\/v1\/log_event|pagead\/|api\/stats\/)/.test(pathname)) {
     return { status: 204, headers: {}, body: '' };

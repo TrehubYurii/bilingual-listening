@@ -22,7 +22,9 @@ English track on the left and the Ukrainian dub on the right.
 
 - A separate audio track and volume for the left and right channels, with a channel swap.
 - The right channel can take its track from another YouTube video (paste a link), with an
-  offset slider to line the two videos up.
+  offset slider and its own speed to line the two videos up; 🔍 searches YouTube for it.
+- From the Dual Listening player: skip buttons, A–B repeat (and MP3 of A–B only), and a mixer
+  with position, mute, solo, balance, mono, presets and level meters.
 - Bilingual subtitles: two lines under the video, one per language.
 - Stereo MP3 recording in the browser, saved together with an SRT file in which each
   sentence is paired with its translation.
@@ -97,7 +99,9 @@ YouTube одночасно: одну в лівому навушнику, дру�
 
 - Окрема аудіодоріжка й гучність для лівого та правого каналів, перестановка каналів.
 - Правий канал може брати доріжку з іншого відео YouTube (вставте посилання), повзунок зсуву
-  вирівнює два відео.
+  та власна швидкість вирівнюють два відео; 🔍 шукає його на YouTube.
+- З плеєра Dual Listening: перемотка, повтор A–B (і MP3 лише A–B), мікшер із позицією,
+  без звуку, соло, балансом, моно, пресетами й індикаторами рівня.
 - Двомовні субтитри: два рядки під відео, по одному на мову.
 - Запис стерео-MP3 у браузері разом із файлом SRT, де кожне речення стоїть поруч зі своїм перекладом.
 - Мовні профілі зі списками пріоритетів (режим «Ed» бере першу доступну мову).
