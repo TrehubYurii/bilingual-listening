@@ -70,7 +70,7 @@
   "background": {
     "service_worker": "background/worker.js"
   },
-  "author": "ChatGPT & Yurii Trehub",
+  "author": "ChatGPT & Claude & Yurii Trehub",
   "default_locale": "en",
   "homepage_url": "https://github.com/TrehubYurii/bilingual-listening"
 }

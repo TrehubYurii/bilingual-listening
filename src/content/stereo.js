@@ -53,6 +53,9 @@
   };
   const pendingTranslations = new Map();
   const sourceTimeout = 25000;
+  // Steps and failures go to the console with this prefix, so that a problem on someone
+  // else's computer can be found from a copy of the console.
+  const log = (...details) => console.info('[Bilingual Listening]', ...details);
   let preferences = globalThis.bilingualListeningDefaults;
   const ui = key => displayText(key, preferences);
   let preferencesReady = false;
@@ -1919,6 +1922,7 @@
     if (!session) return;
     const running = session;
     session = null;
+    if (message) log('stereo stopped:', message);
     running.merger.disconnect();
     running.panel.tools.showLevels(null);
     if (running.otherVideo && running.otherVideo !== running.mainVideo) running.otherVideo.pause();
@@ -2085,6 +2089,7 @@
     void context.resume().catch(() => {
       if (session === running) stop(ui('Chrome заблокував відтворення звуку.'));
     });
+    log('stereo on:', selected.join(' + '));
     if (selected[0] !== selected[1] || running.external) loadFrame(running, firstMode());
     return true;
   }
@@ -2139,6 +2144,7 @@
       url.searchParams.set('playsinline', '1');
     }
     frame.src = url.href;
+    log('second track from', url.pathname, mode);
     frame.title = ui('Джерело другої аудіодоріжки');
     frame.allow = 'autoplay';
     running.frame = frame;
@@ -2238,6 +2244,19 @@
       Boolean(helper.ownerDocument.querySelector('.ytp-error-content-wrap-reason'));
   }
 
+  // YouTube can refuse the hidden player's media requests (HTTP 403) while the page itself
+  // loads, as seen on a Mac: the player then keeps buffering and retrying for ever.
+  function refusedMedia(running) {
+    let entries = [];
+    try { entries = running.frame?.contentWindow?.performance.getEntriesByType('resource') ?? []; } catch {}
+    const refused = entries.filter(entry => /\/videoplayback\b/.test(entry.name) && entry.responseStatus >= 400);
+    const video = helperPlayer(running)?.querySelector('video');
+    if (refused.length < 2 && !video?.error) return null;
+    const last = refused.at(-1);
+    return last ? `videoplayback ${last.responseStatus} x${refused.length} (${new URL(last.name).searchParams.get('itag') ?? '-'})`
+      : `media error ${video.error.code}`;
+  }
+
   function kickHelper(running) {
     if (running.mode === 'audio') return false;
     const helper = helperPlayer(running);
@@ -2264,12 +2283,13 @@
     try { note = attemptNote(running); } catch { /* Report the original error alone. */ }
     const details = `${error?.name ?? 'Error'}: ${error?.message ?? error}; ${where.trim().slice(-60)}; ` +
       `${running.startupHold ? 'hold, ' : ''}${note}`;
-    console.info('[Bilingual Listening] stereo error:', error);
+    log('stereo error:', error);
     stop(ui('Це відео не вдалося відтворити у стереорежимі.') + ' [' + details + ']', true);
   }
 
   function nextSource(running) {
     (running.attempts ||= []).push(attemptNote(running) + (helperError(helperPlayer(running)) ? ', error' : ''));
+    log('second source failed:', running.attempts.at(-1));
     running.idleSince = null;
     if (running.revealedForStart) {
       running.revealedForStart = false;
@@ -2302,7 +2322,7 @@
         return;
       }
     }
-    if (running.mainIndex === 0 && !running.external) {
+    if (running.mainIndex === 0 && !running.external && !running.refused) {
       releaseDirectAudio(running);
       running.audio = null;
       running.mainIndex = 1;
@@ -2316,7 +2336,15 @@
     }
     const details = `${location.host}; main ${tracks(running.mainPlayer).map(track => track.id).join('+') || '-'}; ` +
       `want ${running.selected.join(' + ')}; ${running.attempts.join(' | ')}`;
-    console.info('[Bilingual Listening] no second source:', details);
+    log('no second source:', details);
+    if (running.refused) {
+      // Stereo held the video at the start; without stereo it plays on as the user asked.
+      const held = running.startupHold && running.mainVideo;
+      if (held && held.paused && !held.ended) void held.play().catch(() => {});
+      stop(ui('YouTube відмовив прихованому програвачу у звуку другої доріжки (помилка 403). Відео грає як звичайно, без стерео.') +
+        ' [' + running.refused + ']', true);
+      return;
+    }
     if (running.external) {
       stop(ui('Не вдалося відкрити інше відео.') + ' [' + sourceId(running) + '; ' + running.attempts.join(' | ') + ']', true);
       return;
@@ -2569,6 +2597,13 @@
     if (!otherAd) running.adProgress = null;
     panel.showPlayer.hidden = !frame;
 
+    const refused = needsSecond && !running.audio && frame && online ? refusedMedia(running) : null;
+    if (refused) {
+      log('YouTube refused the hidden player\'s media:', refused, attemptNote(running));
+      running.refused = refused;
+      nextSource(running);
+      return;
+    }
     const sourceReady = !needsSecond || (running.audio ? !running.audio.error : otherTrack);
     if (!otherVideo || !sourceReady || otherAd) {
       // A pause or seek can zero both gains before the helper finishes its ad.
@@ -2967,6 +3002,25 @@
   document.addEventListener('click', resumeStereoAfterGesture, true);
   document.addEventListener('keydown', resumeStereoAfterGesture, true);
   window.addEventListener('pagehide', () => stop());
-  setInterval(update, 200);
+  // An error in one step must not stop the panel for good: log it (once per message) and
+  // go on with the next tick.
+  const loggedErrors = new Set();
+  let loggedStatus = '';
+  setInterval(() => {
+    try {
+      update();
+    } catch (error) {
+      const key = String(error?.message ?? error);
+      if (!loggedErrors.has(key)) {
+        loggedErrors.add(key);
+        console.error('[Bilingual Listening] update failed:', error);
+      }
+    }
+    const status = page?.panel.status.textContent ?? '';
+    if (status !== loggedStatus) {
+      loggedStatus = status;
+      if (status) log('status:', status);
+    }
+  }, 200);
   update();
 })();
