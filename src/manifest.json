@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Bilingual Listening",
-  "version": "3.10.2",
+  "version": "3.10.3",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwDYddv3xa0D7fCGJLgMSdD64G2h34YFzCZgJ+eWUIaalHePApSead8ws013PH+MevMsnkdHRAKfsPMtzF9mumpK4w3LsIyfRabW2mvoikKJQWShn7nrjuoerCu+3hyMwRB9F2lIXxJUj5ermzKN3Y2DLpRUuDSYATR3qMbKE6FJkRTD/Z3M5NMMBgiR6PQWDB/sAhDWqVD9g7NhOjW2lRlk9P8hjuTEe64FgQrTcSc8PpA+jp5NTy+++jmin1M7FAeLjLyyxUubolORf1NZTGndscNPU3gqqnZ36sAPKsj+sM1fZY/IXUDfEC3i3SBPojqhwV6F4p9hPwSM4NbCDiQIDAQAB",
   "description": "__MSG_description__",
   "icons": {
@@ -68,7 +68,7 @@
   "background": {
     "service_worker": "background/worker.js"
   },
-  "author": "ChatGPT & Yurii Trehub",
+  "author": "ChatGPT & Claude & Yurii Trehub",
   "default_locale": "en",
   "homepage_url": "https://github.com/TrehubYurii/bilingual-listening"
 }
