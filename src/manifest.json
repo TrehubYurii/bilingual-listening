@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Bilingual Listening",
-  "version": "3.10.3",
+  "version": "3.12.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwDYddv3xa0D7fCGJLgMSdD64G2h34YFzCZgJ+eWUIaalHePApSead8ws013PH+MevMsnkdHRAKfsPMtzF9mumpK4w3LsIyfRabW2mvoikKJQWShn7nrjuoerCu+3hyMwRB9F2lIXxJUj5ermzKN3Y2DLpRUuDSYATR3qMbKE6FJkRTD/Z3M5NMMBgiR6PQWDB/sAhDWqVD9g7NhOjW2lRlk9P8hjuTEe64FgQrTcSc8PpA+jp5NTy+++jmin1M7FAeLjLyyxUubolORf1NZTGndscNPU3gqqnZ36sAPKsj+sM1fZY/IXUDfEC3i3SBPojqhwV6F4p9hPwSM4NbCDiQIDAQAB",
   "description": "__MSG_description__",
   "icons": {
@@ -20,6 +20,8 @@
       "js": [
         "shared/language-names.js",
         "shared/preferences.js",
+        "shared/video-link.js",
+        "shared/mix.js",
         "content/track-labels.js",
         "vendor/lamejs/lame.js",
         "content/mp3-export.js",
