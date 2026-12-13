@@ -51,6 +51,40 @@ test('the + and − buttons of the master volume change it by 1 %', async () => 
   await page.close();
 });
 
+test('the master volume goes below 5 % with − and the arrow keys and stays there', async () => {
+  const { page } = await watch();
+  const slider = page.locator(panel + '.master-volume input[type=range]');
+  await slider.fill('6');
+  const [minus] = await page.locator(panel + '.master-volume button:not(.speaker-toggle)').all();
+  for (const expected of [5, 4, 3]) {
+    await minus.click();
+    assert.equal(await youtubeVolume(page), expected);
+  }
+  await slider.focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await youtubeVolume(page), 1);
+  // The panel reads the player's volume back every moment; it must stay at 1 %.
+  await page.waitForTimeout(1500);
+  assert.equal(await youtubeVolume(page), 1);
+  assert.equal(await slider.inputValue(), '1');
+  assert.equal(await page.locator(panel + '.master-volume output').textContent(), '1%');
+  await page.close();
+});
+
+test('turning the sound off and on keeps a master volume below 5 %', async () => {
+  const { page } = await watch();
+  await page.locator(panel + '.master-volume input[type=range]').fill('3');
+  assert.equal(await youtubeVolume(page), 3);
+  const speaker = page.locator(panel + '.speaker-toggle');
+  await speaker.click();
+  assert.equal(await page.evaluate(() => document.querySelector('#movie_player').isMuted()), true);
+  await speaker.click();
+  assert.equal(await page.evaluate(() => document.querySelector('#movie_player').isMuted()), false);
+  assert.equal(await youtubeVolume(page), 3);
+  await page.close();
+});
+
 test('arrow keys on a channel volume slider change that channel by 1 % and leave YouTube alone', async () => {
   const { page } = await watch();
   const slider = page.locator(panel + '.volume:not(.master-volume) input[type=range]').first();

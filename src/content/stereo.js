@@ -686,12 +686,14 @@
       const player = document.querySelector('#movie_player');
       const video = player?.querySelector('video.html5-main-video');
       if (!video) return;
-      if (player.setVolume) player.setVolume(level);
-      else video.volume = level / 100;
+      // YouTube's unMute() raises a volume below 5 % to 5 %, even when the player is not
+      // muted: unmute only when muted, and set the volume after it.
       if (level > 0) {
-        player.unMute?.();
+        if (playerMuted(player, video)) player.unMute?.();
         video.muted = false;
       }
+      if (player.setVolume) player.setVolume(level);
+      else video.volume = level / 100;
     });
     master.row.className += ' master-volume';
     const speaker = document.createElement('button');
@@ -726,12 +728,11 @@
       const muted = !playerMuted(player, video);
       if (muted) player.mute?.();
       else {
-        if (!masterVolume(player, video)) {
-          const level = panel.lastAudibleLevel || 1;
-          if (player.setVolume) player.setVolume(level * 100);
-          else video.volume = level;
-        }
+        // unMute() raises a volume below 5 % to 5 %: set the volume again after it.
+        const level = masterVolume(player, video) || panel.lastAudibleLevel || 1;
         player.unMute?.();
+        if (player.setVolume) player.setVolume(level * 100);
+        else video.volume = level;
       }
       video.muted = muted;
       if (session) session.volumeChanged();
