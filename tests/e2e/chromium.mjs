@@ -24,7 +24,7 @@ export async function launch(options = {}) {
       '--autoplay-policy=no-user-gesture-required'],
     ...options
   });
-  await context.route(/^https:\/\/(www|m)\.youtube\.com\//, route => route.fulfill(respond(route.request().url())));
+  await context.route(/^https:\/\/(www|m)\.youtube\.com\//, route => route.fulfill(respond(route.request().url(), route.request().headers().range)));
   await context.addInitScript(testHooks);
   const pages = [];
   return {
