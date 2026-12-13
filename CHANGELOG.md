@@ -5,9 +5,6 @@ All notable changes to this project are documented here. The format follows
 
 ## Unreleased
 
-## 3.12.1
-- Volume changes by 1 %: the arrow keys on a panel slider now move it by its own step instead of YouTube's shortcuts taking them (up/down changed the volume by 5 %, left/right seeked by 5 s). Mixer position and balance also move by 1 %. / Гучність змінюється з кроком 1 %: стрілки на повзунку панелі тепер рухають його на його власний крок, а не перехоплюються гарячими клавішами YouTube (вгору/вниз змінювали гучність на 5 %, вліво/вправо перемотували на 5 с). Позиція в мікшері й баланс теж змінюються з кроком 1 %.
-
 ## 3.12.0
 - Search for the second video: 🔍 next to the link field searches YouTube (your words, or this video's title when the field is empty or holds a link) and lists videos with picture, channel and length; a click picks one. / Пошук другого відео: 🔍 біля поля посилання шукає на YouTube (ваші слова, або назву цього відео, якщо поле порожнє чи містить посилання) і показує відео з картинкою, каналом і тривалістю; клік вибирає.
 - From the Dual Listening player, for the YouTube video: skip −30/−5/+5/+30 s; A–B repeat (A, B, clear, 🔁); "MP3 A–B" records exactly from A to B and stops by itself. / З плеєра Dual Listening для YouTube-відео: перемотка −30/−5/+5/+30 с; повтор A–B (A, B, скинути, 🔁); «MP3 A–B» записує рівно від A до B і зупиняється сам.
