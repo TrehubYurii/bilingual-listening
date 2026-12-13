@@ -251,6 +251,11 @@
   function makePanel() {
     const host = document.createElement('div');
     const root = host.attachShadow({ mode: 'closed' });
+    // YouTube's shortcuts see a key pressed in the panel as pressed on this host, not in a
+    // slider or a text field: up and down would change the volume by 5 % (and cancel the
+    // slider's own 1 % step), left and right would seek, letters would play or pause.
+    // Keys pressed in the panel belong to the panel only.
+    for (const type of ['keydown', 'keypress', 'keyup']) host.addEventListener(type, event => event.stopPropagation());
     const style = document.createElement('style');
     style.textContent = `
       :host{display:block;margin:12px 0;color:var(--yt-spec-text-primary,#0f0f0f);font:14px Roboto,Arial,sans-serif}
