@@ -5,6 +5,10 @@ All notable changes to this project are documented here. The format follows
 
 ## Unreleased
 
+## 3.10.4
+- Volume changes by 1 %. The arrow keys on a panel slider now move it by its own step instead of YouTube's shortcuts taking them (up/down changed the volume by 5 %, left/right seeked by 5 s). / Гучність змінюється з кроком 1 %. Стрілки на повзунку панелі тепер рухають його на його власний крок, а не перехоплюються гарячими клавішами YouTube (вгору/вниз змінювали гучність на 5 %, вліво/вправо перемотували на 5 с).
+- The master volume goes below 5 % again: YouTube's unMute() raised any level under 5 % to 5 %, so the panel no longer calls it unless the player is muted, and sets the volume after it. Turning the sound back on keeps a level under 5 %. / Загальна гучність знову опускається нижче 5 %: unMute() YouTube піднімав будь-який рівень нижче 5 % до 5 %, тож панель викликає його лише коли звук вимкнено і ставить гучність після нього. Після повторного ввімкнення звуку рівень нижче 5 % зберігається.
+
 ## 3.10.3
 - When YouTube refuses the hidden second player its audio (HTTP 403, seen on a Mac), stereo gives up within seconds instead of holding the video for up to a minute: the video plays on as usual and the panel says why. / Якщо YouTube відмовляє прихованому другому програвачу у звуку (HTTP 403, траплялося на Маку), стерео за кілька секунд здається, а не тримає відео до хвилини: відео грає як звичайно, а панель пояснює причину.
 - The extension logs its steps and failures to the console with the prefix [Bilingual Listening], and an error in one step no longer stops the panel. / Розширення пише свої кроки й помилки в консоль із позначкою [Bilingual Listening], а помилка в одному кроці більше не зупиняє панель.

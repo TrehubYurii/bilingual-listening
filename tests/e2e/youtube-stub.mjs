@@ -20,6 +20,7 @@ const player = document.getElementById('movie_player');
 const tracks = [{id: 'en.4', name: 'English (original)', isOriginal: true}, {id: 'uk.3', name: 'Ukrainian'}];
 let current = tracks[0];
 let captionTrack = null;
+let volume = 100;
 // "cued=1" on the watch page: the hidden helper player stays cued, with no media and no
 // tracks, until playVideo() is called while the top page handles a click, as Firefox
 // for Android does with the embedded player.
@@ -61,6 +62,9 @@ Object.assign(player, {
   getAvailableAudioTracks: () => cued || refused ? [] : tracks, getAudioTrack: () => current, setAudioTrack: track => { current = track; },
   getPlayerState: () => refused ? -1 : cued ? 5 : forbidden ? 3 : video.paused ? 2 : 1,
   mute() { video.muted = true; },
+  // Measured on the real player (2026-12-13): unMute() raises a volume below 5 to 5, even
+  // when the player is not muted; setVolume() alone goes down to 0.
+  unMute() { video.muted = false; if (volume < 5) volume = 5; },
   playVideo() {
     if (cued && top.event?.type !== 'click') return;
     if (refused || forbidden) return;
@@ -71,7 +75,7 @@ Object.assign(player, {
   getPlayerResponse: () => ({videoDetails: {videoId: '${VIDEO_ID}'}, playabilityStatus: {status: refused ? 'UNPLAYABLE' : 'OK'}, captions: {playerCaptionsTracklistRenderer: {captionTracks: [
     {baseUrl: '/api/timedtext?v=${VIDEO_ID}&lang=en', languageCode: 'en'},
     {baseUrl: '/api/timedtext?v=${VIDEO_ID}&lang=uk', languageCode: 'uk'}]}}}),
-  isMuted: () => false, getVolume: () => 100, setVolume() {},
+  isMuted: () => video.muted, getVolume: () => volume, setVolume(level) { volume = Math.max(0, Math.min(100, Math.round(level))); },
   // Like the mobile player, it reports a default (unservable) track while captions are off.
   getOption: (module, option) => module === 'captions' && option === 'track'
     ? captionTrack ?? {languageCode: 'en', kind: 'asr', is_servable: false} : null,
@@ -85,6 +89,19 @@ Object.assign(player, {
   loadModule() {}, unloadModule() {},
   seekTo: time => { video.currentTime = time; },
   pauseVideo: () => video.pause()
+});
+// YouTube's own keyboard shortcuts: up and down change the volume by 5 % and left and
+// right seek by 5 s, unless the key is typed into a text field or a slider. The page sees
+// a key pressed inside a shadow root as pressed on the shadow host.
+document.addEventListener('keydown', event => {
+  const target = event.target;
+  if (target.closest?.('input, textarea, select, [contenteditable]')) return;
+  const keys = { ArrowUp: () => player.setVolume(volume + 5), ArrowDown: () => player.setVolume(volume - 5),
+    ArrowRight: () => { window.__youtubeSeeks = (window.__youtubeSeeks || 0) + 1; video.currentTime += 5; },
+    ArrowLeft: () => { window.__youtubeSeeks = (window.__youtubeSeeks || 0) + 1; video.currentTime -= 5; } };
+  if (!keys[event.key]) return;
+  keys[event.key]();
+  event.preventDefault();
 });
 </script></body></html>`;
 

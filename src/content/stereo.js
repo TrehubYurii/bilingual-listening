@@ -251,6 +251,11 @@
   function makePanel() {
     const host = document.createElement('div');
     const root = host.attachShadow({ mode: 'closed' });
+    // YouTube's shortcuts see a key pressed in the panel as pressed on this host, not in a
+    // slider or a text field: up and down would change the volume by 5 % (and cancel the
+    // slider's own 1 % step), left and right would seek, letters would play or pause.
+    // Keys pressed in the panel belong to the panel only.
+    for (const type of ['keydown', 'keypress', 'keyup']) host.addEventListener(type, event => event.stopPropagation());
     const style = document.createElement('style');
     style.textContent = `
       :host{display:block;margin:12px 0;color:var(--yt-spec-text-primary,#0f0f0f);font:14px Roboto,Arial,sans-serif}
@@ -681,12 +686,14 @@
       const player = document.querySelector('#movie_player');
       const video = player?.querySelector('video.html5-main-video');
       if (!video) return;
-      if (player.setVolume) player.setVolume(level);
-      else video.volume = level / 100;
+      // YouTube's unMute() raises a volume below 5 % to 5 %, even when the player is not
+      // muted: unmute only when muted, and set the volume after it.
       if (level > 0) {
-        player.unMute?.();
+        if (playerMuted(player, video)) player.unMute?.();
         video.muted = false;
       }
+      if (player.setVolume) player.setVolume(level);
+      else video.volume = level / 100;
     });
     master.row.className += ' master-volume';
     const speaker = document.createElement('button');
@@ -721,12 +728,11 @@
       const muted = !playerMuted(player, video);
       if (muted) player.mute?.();
       else {
-        if (!masterVolume(player, video)) {
-          const level = panel.lastAudibleLevel || 1;
-          if (player.setVolume) player.setVolume(level * 100);
-          else video.volume = level;
-        }
+        // unMute() raises a volume below 5 % to 5 %: set the volume again after it.
+        const level = masterVolume(player, video) || panel.lastAudibleLevel || 1;
         player.unMute?.();
+        if (player.setVolume) player.setVolume(level * 100);
+        else video.volume = level;
       }
       video.muted = muted;
       if (session) session.volumeChanged();
