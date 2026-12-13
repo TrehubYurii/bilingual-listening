@@ -261,6 +261,11 @@
   function makePanel() {
     const host = document.createElement('div');
     const root = host.attachShadow({ mode: 'closed' });
+    // YouTube's shortcuts see a key pressed in the panel as pressed on this host, not in a
+    // slider or a text field: up and down would change the volume by 5 % (and cancel the
+    // slider's own 1 % step), left and right would seek, letters would play or pause.
+    // Keys pressed in the panel belong to the panel only.
+    for (const type of ['keydown', 'keypress', 'keyup']) host.addEventListener(type, event => event.stopPropagation());
     const style = document.createElement('style');
     style.textContent = `
       :host{display:block;margin:12px 0;color:var(--yt-spec-text-primary,#0f0f0f);font:14px Roboto,Arial,sans-serif}
@@ -1111,7 +1116,7 @@
       showMix();
     };
     const channels = [0, 1].map(index => {
-      const pan = adjustment((t, channel) => channel(current()?.swapped ? 1 - index : index) + ' ↔', '↔', -100, 100, 5,
+      const pan = adjustment((t, channel) => channel(current()?.swapped ? 1 - index : index) + ' ↔', '↔', -100, 100, 1,
         index ? 100 : -100, panText, value => {
           current().mix.pans[index] = value / 100;
           changed();
@@ -1135,7 +1140,7 @@
       name.className = 'track-name';
       return { pan, mute, solo, name };
     });
-    const balance = adjustment(t => t('Баланс'), '⚖', -100, 100, 5, 0, panText, value => {
+    const balance = adjustment(t => t('Баланс'), '⚖', -100, 100, 1, 0, panText, value => {
       current().mix.balance = value / 100;
       changed();
     });
