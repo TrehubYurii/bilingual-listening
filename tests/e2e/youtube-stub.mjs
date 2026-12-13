@@ -104,7 +104,8 @@ document.addEventListener('keydown', event => {
   const target = event.target;
   if (target.closest?.('input, textarea, select, [contenteditable]')) return;
   const keys = { ArrowUp: () => player.setVolume(volume + 5), ArrowDown: () => player.setVolume(volume - 5),
-    ArrowRight: () => { video.currentTime += 5; }, ArrowLeft: () => { video.currentTime -= 5; } };
+    ArrowRight: () => { window.__youtubeSeeks = (window.__youtubeSeeks || 0) + 1; video.currentTime += 5; },
+    ArrowLeft: () => { window.__youtubeSeeks = (window.__youtubeSeeks || 0) + 1; video.currentTime -= 5; } };
   if (!keys[event.key]) return;
   keys[event.key]();
   event.preventDefault();

@@ -23,7 +23,6 @@ async function watch() {
 }
 
 const youtubeVolume = page => page.evaluate(() => document.querySelector('#movie_player').getVolume());
-const mainTime = page => page.evaluate(() => document.querySelector('video').currentTime);
 
 test('arrow keys on the master volume slider change the volume by 1 %', async () => {
   const { page, errors } = await watch();
@@ -81,10 +80,11 @@ test('mixer position and balance move by 1 %', async () => {
 
 test('left and right on a panel slider do not seek the video', async () => {
   const { page } = await watch();
-  await page.evaluate(() => { const v = document.querySelector('video'); v.pause(); v.currentTime = 10; });
   await page.locator(panel + '.master-volume input[type=range]').focus();
   await page.keyboard.press('ArrowLeft');
-  assert.ok(Math.abs(await mainTime(page) - 10) < 0.1, 'the video stays at 10 s');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await page.evaluate(() => window.__youtubeSeeks ?? 0), 0, 'YouTube did not seek');
   assert.equal(await youtubeVolume(page), 99);
   await page.close();
 });
@@ -94,5 +94,7 @@ test('YouTube\'s own shortcuts still work outside the panel', async () => {
   await page.locator('body').click({ position: { x: 1, y: 1 } });
   await page.keyboard.press('ArrowDown');
   assert.equal(await youtubeVolume(page), 95);
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.evaluate(() => window.__youtubeSeeks), 1);
   await page.close();
 });
